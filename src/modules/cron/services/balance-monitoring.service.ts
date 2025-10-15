@@ -9,7 +9,7 @@ import { getMessage, BotMessages } from '@shared/enums/bot-messages.enum';
 import { DiscordWebhookService } from '@shared/services/discord-webhook.service';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import type { Cache } from 'cache-manager';
-import { PartnerService } from '../../balance-bsc/services/partner.service';
+import { PartnerControllerService } from '../../balance-bsc/controllers/partner.controller';
 
 @Injectable()
 export class BalanceMonitoringService {
@@ -27,7 +27,7 @@ export class BalanceMonitoringService {
     private configService: ConfigService,
     private discordWebhookService: DiscordWebhookService,
     @Inject(CACHE_MANAGER) private cacheManager: Cache,
-    private partnerService: PartnerService,
+    private partnerControllerService: PartnerControllerService,
   ) {
     this.ADDRESS_BUY_CARD =
       this.configService.get<string>('ADDRESS_BUY_CARD') || '';
@@ -52,7 +52,9 @@ export class BalanceMonitoringService {
 
     try {
       // Lấy tất cả partner active
-      const partners = await this.partnerService.getActivePartners();
+      const allPartnersFromDB =
+        await this.partnerControllerService.getAllPartners();
+      const partners = allPartnersFromDB.filter((partner) => partner.isActive);
 
       // Thêm default Buy Card nếu có
       const allPartners = [...partners];

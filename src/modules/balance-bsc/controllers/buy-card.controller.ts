@@ -87,6 +87,7 @@ export class BuyCardControllerService {
         partner.walletAddress,
         partner.contractAddress,
         partner.chainId,
+        true, // forceRefresh = true để lấy số dư mới nhất
       );
 
       if (!balanceInfo) {

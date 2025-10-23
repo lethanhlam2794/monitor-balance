@@ -65,6 +65,7 @@ export class BuyCardService {
         walletAddress,
         contractAddress,
         chainId,
+        true, // forceRefresh = true để lấy số dư mới nhất
       );
 
       if (!balanceInfo) {

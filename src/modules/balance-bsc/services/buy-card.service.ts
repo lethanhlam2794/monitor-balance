@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { EtherscanService } from '../etherscan.service';
+import { ethers } from 'ethers';
 import { ReminderService } from './reminder.service';
 import { BalanceMonitoringQueueService } from '../../bull/services/balance-monitoring-queue.service';
 import { ERR_CODE } from '@shared/constants';
@@ -18,13 +18,20 @@ export interface BuyCardResult {
 @Injectable()
 export class BuyCardService {
   private readonly logger = new Logger(BuyCardService.name);
+  private readonly provider: ethers.providers.JsonRpcProvider;
+  private readonly USDT_ABI = [
+    'function balanceOf(address) view returns (uint256)',
+  ];
 
   constructor(
     private configService: ConfigService,
-    private etherscanService: EtherscanService,
     private reminderService: ReminderService,
     private balanceMonitoringQueueService: BalanceMonitoringQueueService,
-  ) {}
+  ) {
+    // Sử dụng RPC BSC công khai
+    const RPC = 'https://bsc-dataseed.bnbchain.org';
+    this.provider = new ethers.providers.JsonRpcProvider(RPC);
+  }
 
   /**
    * Xem balance Buy Card Fund
@@ -61,26 +68,26 @@ export class BuyCardService {
         };
       }
 
-      const balanceInfo = await this.etherscanService.getTokenBalance(
-        walletAddress,
+      // Sử dụng ethers để lấy balance trực tiếp từ blockchain
+      const usdtContract = new ethers.Contract(
         contractAddress,
-        chainId,
-        true, // forceRefresh = true để lấy số dư mới nhất
+        this.USDT_ABI,
+        this.provider,
       );
 
-      if (!balanceInfo) {
-        return {
-          success: false,
-          message: '❌ Không thể lấy thông tin balance!',
-        };
-      }
+      const rawBalance = await usdtContract.balanceOf(walletAddress);
+      const balanceFormatted = ethers.utils.formatUnits(rawBalance, 18); // USDT có 18 decimals
+
+      this.logger.log(
+        `Balance fetched for ${walletAddress}: ${balanceFormatted} USDT`,
+      );
 
       return {
         success: true,
         data: {
           walletAddress,
-          symbol: balanceInfo.symbol,
-          balanceFormatted: balanceInfo.balanceFormatted,
+          symbol: 'USDT',
+          balanceFormatted,
           chainId,
         },
       };

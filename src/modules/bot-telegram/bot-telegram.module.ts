@@ -24,7 +24,7 @@ import { CronModule } from '../cron/cron.module';
   imports: [
     // Import AuthModule để sử dụng AuthService
     AuthModule,
-    // Import BalanceBscModule để sử dụng EtherscanService
+    // Import BalanceBscModule để sử dụng các services liên quan đến balance BSC
     BalanceBscModule,
     // Import MasterFundVinachainModule để sử dụng MasterFundVinachainControllerService
     MasterFundVinachainModule,

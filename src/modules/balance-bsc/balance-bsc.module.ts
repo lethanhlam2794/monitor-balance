@@ -5,7 +5,6 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { CacheModule } from '@nestjs/cache-manager';
 
 // Import services và schemas
-import { EtherscanService } from './etherscan.service';
 import { ReminderService } from './services/reminder.service';
 import { BuyCardService } from './services/buy-card.service';
 import { BuyCardControllerService } from './controllers/buy-card.controller';
@@ -35,7 +34,6 @@ import { DiscordWebhookService } from '@shared/services/discord-webhook.service'
     CacheModule.register(),
   ],
   providers: [
-    EtherscanService,
     ReminderService,
     BuyCardService,
     BuyCardControllerService,
@@ -44,7 +42,6 @@ import { DiscordWebhookService } from '@shared/services/discord-webhook.service'
     DiscordWebhookService,
   ],
   exports: [
-    EtherscanService,
     ReminderService,
     BuyCardService,
     BuyCardControllerService,

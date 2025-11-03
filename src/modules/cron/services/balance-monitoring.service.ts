@@ -1,7 +1,6 @@
 import { Injectable, Logger, Inject, forwardRef } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { ReminderService } from '../../balance-bsc/services/reminder.service';
-import { EtherscanService } from '../../balance-bsc/etherscan.service';
 import { BotService } from '../../bot-telegram/bot.service';
 import { ConfigService } from '@nestjs/config';
 import { MessageBuilder } from '@shared/message_builder';
@@ -10,6 +9,7 @@ import { DiscordWebhookService } from '@shared/services/discord-webhook.service'
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import type { Cache } from 'cache-manager';
 import { PartnerControllerService } from '../../balance-bsc/controllers/partner.controller';
+import { ethers } from 'ethers';
 
 @Injectable()
 export class BalanceMonitoringService {
@@ -18,10 +18,13 @@ export class BalanceMonitoringService {
   private readonly CONTRACT_ADDRESS_USDT: string;
   private apiErrorCount = 0;
   private lastApiErrorTime: Date | null = null;
+  private readonly provider: ethers.providers.JsonRpcProvider;
+  private readonly USDT_ABI = [
+    'function balanceOf(address) view returns (uint256)',
+  ];
 
   constructor(
     private reminderService: ReminderService,
-    private etherscanService: EtherscanService,
     @Inject(forwardRef(() => BotService))
     private botService: BotService,
     private configService: ConfigService,
@@ -38,6 +41,9 @@ export class BalanceMonitoringService {
         'Missing ADDRESS_BUY_CARD or CONTRACT_ADDRESS_USDT environment variables. Balance monitoring will not function.',
       );
     }
+    // Khởi tạo provider cho ethers.js
+    const RPC = 'https://bsc-dataseed.bnbchain.org';
+    this.provider = new ethers.providers.JsonRpcProvider(RPC);
   }
 
   @Cron(CronExpression.EVERY_30_MINUTES)
@@ -73,10 +79,10 @@ export class BalanceMonitoringService {
       // Quét balance cho từng partner
       for (const partner of allPartners) {
         try {
-          const balanceInfo = await this.etherscanService.getTokenBalance(
+          // Sử dụng ethers.js cho tất cả partners
+          const balanceInfo = await this.getBalanceWithEthers(
             partner.walletAddress,
             partner.contractAddress,
-            partner.chainId,
           );
 
           if (balanceInfo) {
@@ -201,10 +207,10 @@ export class BalanceMonitoringService {
       return;
     }
 
-    const balanceInfo = await this.etherscanService.getTokenBalance(
+    // Sử dụng ethers.js để lấy balance trực tiếp từ blockchain
+    const balanceInfo = await this.getBalanceWithEthers(
       this.ADDRESS_BUY_CARD,
       this.CONTRACT_ADDRESS_USDT,
-      56, // BSC Chain ID
     );
 
     if (balanceInfo && parseFloat(balanceInfo.balanceFormatted) < threshold) {
@@ -251,6 +257,40 @@ export class BalanceMonitoringService {
 **Ngưỡng cảnh báo:** ${threshold} ${symbol}
 
 Số dư đã xuống dưới ngưỡng đã đặt.`;
+  }
+
+  /**
+   * Lấy balance bằng ethers.js trực tiếp từ blockchain
+   */
+  private async getBalanceWithEthers(
+    walletAddress: string,
+    contractAddress: string,
+  ): Promise<any> {
+    try {
+      const usdtContract = new ethers.Contract(
+        contractAddress,
+        this.USDT_ABI,
+        this.provider,
+      );
+
+      const rawBalance = await usdtContract.balanceOf(walletAddress);
+      const balanceFormatted = ethers.utils.formatUnits(rawBalance, 18);
+
+      return {
+        address: walletAddress,
+        contractAddress,
+        balance: rawBalance.toString(),
+        balanceFormatted,
+        symbol: 'USDT',
+        decimals: 18,
+      };
+    } catch (error) {
+      this.logger.error(
+        `Error fetching balance with ethers for ${walletAddress}:`,
+        error,
+      );
+      return null;
+    }
   }
 
   /**

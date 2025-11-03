@@ -1,9 +1,10 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { BuyCardService } from '../services/buy-card.service';
-import { EtherscanService } from '../etherscan.service';
 import { PartnerService } from '../services/partner.service';
 import { MessageBuilder, escapeMarkdownV2 } from '@shared/message_builder';
 import { getMessage, BotMessages } from '@shared/enums/bot-messages.enum';
+import { ethers } from 'ethers';
+import { ConfigService } from '@nestjs/config';
 
 export interface BuyCardResponse {
   success: boolean;
@@ -14,12 +15,20 @@ export interface BuyCardResponse {
 @Injectable()
 export class BuyCardControllerService {
   private readonly logger = new Logger(BuyCardControllerService.name);
+  private readonly provider: ethers.providers.JsonRpcProvider;
+  private readonly USDT_ABI = [
+    'function balanceOf(address) view returns (uint256)',
+  ];
 
   constructor(
     private buyCardService: BuyCardService,
-    private etherscanService: EtherscanService,
     private partnerService: PartnerService,
-  ) {}
+    private configService: ConfigService,
+  ) {
+    // Khởi tạo provider cho ethers.js
+    const RPC = 'https://bsc-dataseed.bnbchain.org';
+    this.provider = new ethers.providers.JsonRpcProvider(RPC);
+  }
 
   /**
    * Xử lý command /view_buycard - Hiển thị danh sách partners để chọn
@@ -83,11 +92,10 @@ export class BuyCardControllerService {
         };
       }
 
-      const balanceInfo = await this.etherscanService.getTokenBalance(
+      // Sử dụng ethers.js để lấy balance trực tiếp từ blockchain
+      const balanceInfo = await this.getBalanceWithEthers(
         partner.walletAddress,
         partner.contractAddress,
-        partner.chainId,
-        true, // forceRefresh = true để lấy số dư mới nhất
       );
 
       if (!balanceInfo) {
@@ -191,37 +199,37 @@ export class BuyCardControllerService {
   }
 
   /**
-   * Clear tất cả cache balance
+   * Lấy balance bằng ethers.js trực tiếp từ blockchain
    */
-  async clearAllBalanceCache(): Promise<void> {
-    return this.etherscanService.clearAllBalanceCache();
-  }
-
-  /**
-   * Clear cache cho một address cụ thể
-   */
-  async clearBalanceCache(
-    address: string,
+  private async getBalanceWithEthers(
+    walletAddress: string,
     contractAddress: string,
-    chainId: number = 56,
-  ): Promise<void> {
-    return this.etherscanService.clearBalanceCache(
-      address,
-      contractAddress,
-      chainId,
-    );
-  }
+  ): Promise<any> {
+    try {
+      const tokenContract = new ethers.Contract(
+        contractAddress,
+        this.USDT_ABI,
+        this.provider,
+      );
 
-  /**
-   * Lấy thông tin API key status
-   */
-  getApiKeyStatus(): {
-    primaryKey: string;
-    fallbackKey: string;
-    primaryErrors: number;
-    fallbackErrors: number;
-  } {
-    return this.etherscanService.getApiKeyStatus();
+      const rawBalance = await tokenContract.balanceOf(walletAddress);
+      const balanceFormatted = ethers.utils.formatUnits(rawBalance, 18);
+
+      return {
+        address: walletAddress,
+        contractAddress,
+        balance: rawBalance.toString(),
+        balanceFormatted,
+        symbol: 'USDT',
+        decimals: 18,
+      };
+    } catch (error) {
+      this.logger.error(
+        `Error fetching balance with ethers for ${walletAddress}:`,
+        error,
+      );
+      return null;
+    }
   }
 
   /**

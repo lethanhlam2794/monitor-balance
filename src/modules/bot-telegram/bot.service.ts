@@ -1583,48 +1583,13 @@ Chọn partner từ danh sách bên dưới:`;
 
       const args = messageText?.split(' ').slice(1) || [];
 
-      if (args.length === 0) {
-        // Clear tất cả cache
-        await this.buyCardControllerService.clearAllBalanceCache();
-        await this.sendMessage(
-          chatId,
-          '✅ **Đã xóa tất cả cache balance thành công!**\n\nCache sẽ được làm mới khi có request tiếp theo.',
-        );
-      } else if (args.length === 1) {
-        // Clear cache cho một partner cụ thể
-        const partnerName = args[0];
-        const partner =
-          await this.partnerControllerService.getPartnerByName(partnerName);
-
-        if (!partner) {
-          await this.sendMessage(
-            chatId,
-            `❌ Không tìm thấy partner với tên "${partnerName}"!`,
-          );
-          return;
-        }
-
-        await this.buyCardControllerService.clearBalanceCache(
-          partner.walletAddress,
-          partner.contractAddress,
-          partner.chainId,
-        );
-
-        await this.sendMessage(
-          chatId,
-          `✅ **Đã xóa cache cho partner "${partner.displayName}" thành công!**\n\nCache sẽ được làm mới khi có request tiếp theo.`,
-        );
-      } else {
-        await this.sendMessage(
-          chatId,
-          '**Cách sử dụng:**\n\n' +
-            '• `/clear_cache` - Xóa tất cả cache\n' +
-            '• `/clear_cache <partner_name>` - Xóa cache cho partner cụ thể\n\n' +
-            '**Ví dụ:**\n' +
-            '• `/clear_cache`\n' +
-            '• `/clear_cache vinachain`',
-        );
-      }
+      // Không còn cache nữa vì sử dụng ethers.js trực tiếp từ blockchain
+      await this.sendMessage(
+        chatId,
+        'ℹ️ **Thông tin:**\n\n' +
+          'Hệ thống hiện sử dụng ethers.js để lấy balance trực tiếp từ blockchain.\n' +
+          'Không còn sử dụng cache nữa, mỗi request sẽ lấy dữ liệu mới nhất từ blockchain.',
+      );
     } catch (error) {
       this.logger.error('Error in handleClearCacheCommand:', error);
       await this.sendMessage(chatId, '❌ Có lỗi xảy ra khi xóa cache!');
@@ -1652,18 +1617,13 @@ Chọn partner từ danh sách bên dưới:`;
         return;
       }
 
-      const apiStatus = await this.buyCardControllerService.getApiKeyStatus();
-
-      const message =
-        '📊 **Trạng thái API Keys**\n\n' +
-        `**Primary Key:** \`${apiStatus.primaryKey}\`\n` +
-        `**Fallback Key:** \`${apiStatus.fallbackKey}\`\n\n` +
-        `**Error Count:**\n` +
-        `• Primary: ${apiStatus.primaryErrors}\n` +
-        `• Fallback: ${apiStatus.fallbackErrors}\n\n` +
-        `**Trạng thái:** ${apiStatus.primaryErrors > 0 || apiStatus.fallbackErrors > 0 ? '⚠️ Có lỗi' : '✅ Hoạt động bình thường'}`;
-
-      await this.sendMessage(chatId, message);
+      // Không còn API key nữa vì sử dụng ethers.js trực tiếp
+      await this.sendMessage(
+        chatId,
+        'ℹ️ **Thông tin:**\n\n' +
+          'Hệ thống hiện sử dụng ethers.js để lấy balance trực tiếp từ blockchain qua RPC công khai.\n' +
+          'Không còn sử dụng Etherscan API key nữa.',
+      );
     } catch (error) {
       this.logger.error('Error in handleApiStatusCommand:', error);
       await this.sendMessage(

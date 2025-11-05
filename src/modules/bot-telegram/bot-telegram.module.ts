@@ -14,6 +14,7 @@ import { DiscordWebhookService } from '@shared/services/discord-webhook.service'
 import { AuthModule } from '../auth/auth.module';
 import { BalanceBscModule } from '../balance-bsc/balance-bsc.module';
 import { MasterFundVinachainModule } from '../masterfund-vinachain/masterfund-vinachain.module';
+import { MasterFundTransfiModule } from '../masterfund-transfi/masterfund-transfi.module';
 import { CronModule } from '../cron/cron.module';
 
 /**
@@ -28,6 +29,8 @@ import { CronModule } from '../cron/cron.module';
     BalanceBscModule,
     // Import MasterFundVinachainModule để sử dụng MasterFundVinachainControllerService
     MasterFundVinachainModule,
+    // Import MasterFundTransfiModule để sử dụng MasterFundTransfiControllerService
+    MasterFundTransfiModule,
     // Import CronModule để sử dụng MasterFundMonitoringService
     forwardRef(() => CronModule),
     // HttpModule cho DiscordWebhookService

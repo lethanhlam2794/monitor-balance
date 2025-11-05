@@ -24,6 +24,7 @@ export enum BotCommands {
   // ===========================================
   // ADMIN COMMANDS (Admin trở lên)
   // ===========================================
+  MASTERFUND_TRANSFI = '/masterfund_transfi',
   ADMIN = '/admin',
   STATS = '/stats',
   USERS = '/users',
@@ -57,6 +58,7 @@ export const COMMAND_DESCRIPTIONS: Record<BotCommands, string> = {
   [BotCommands.MONITOR_MASTER_FUND]:
     'Đặt lịch nhắc kiểm tra Master Fund (với menu)',
   [BotCommands.OFF_MONITOR_MASTER_FUND]: 'Tắt nhắc nhở kiểm tra Master Fund',
+  [BotCommands.MASTERFUND_TRANSFI]: 'Xem thông tin Master Fund Transfi',
   [BotCommands.ADVANCED]: 'Tính năng nâng cao (đang phát triển)',
   [BotCommands.ADMIN]: 'Panel quản trị',
   [BotCommands.STATS]: 'Thống kê hệ thống',
@@ -99,6 +101,7 @@ export const COMMANDS_BY_ROLE = {
     BotCommands.DELETE_PARTNER,
     BotCommands.CLEAR_CACHE,
     BotCommands.API_STATUS,
+    BotCommands.MASTERFUND_TRANSFI,
   ],
   DEV: [BotCommands.DEV, BotCommands.LOGS, BotCommands.DEBUG, BotCommands.SPAM],
 };
@@ -118,6 +121,7 @@ export const IMPLEMENTED_COMMANDS: Set<BotCommands> = new Set([
   BotCommands.MASTERFUND_VINACHAIN,
   BotCommands.MONITOR_MASTER_FUND,
   BotCommands.OFF_MONITOR_MASTER_FUND,
+  BotCommands.MASTERFUND_TRANSFI,
   BotCommands.PARTNERS,
   BotCommands.ADD_PARTNER,
   BotCommands.EDIT_PARTNER,

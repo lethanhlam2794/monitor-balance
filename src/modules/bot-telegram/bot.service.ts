@@ -15,6 +15,7 @@ import { UserModel, UserDocument } from '../auth/auth.model';
 import { BuyCardControllerService } from '../balance-bsc/controllers/buy-card.controller';
 import { PartnerControllerService } from '../balance-bsc/controllers/partner.controller';
 import { MasterFundVinachainControllerService } from '../masterfund-vinachain/controllers/masterfund-vinachain.controller';
+import { MasterFundTransfiControllerService } from '../masterfund-transfi/controllers/masterfund-transfi.controller';
 import { MasterFundMonitoringService } from '../cron/services/master-fund-monitoring.service';
 import { MessageBuilder } from '@shared/message_builder';
 import { BotCommands } from '@shared/enums/bot-commands.enum';
@@ -49,6 +50,7 @@ export class BotService {
     private buyCardControllerService: BuyCardControllerService,
     private partnerControllerService: PartnerControllerService,
     private masterFundVinachainControllerService: MasterFundVinachainControllerService,
+    private masterFundTransfiControllerService: MasterFundTransfiControllerService,
     @Inject(forwardRef(() => MasterFundMonitoringService))
     private masterFundMonitoringService: MasterFundMonitoringService,
     @InjectModel(UserModel.name) private userModel: Model<UserDocument>,
@@ -199,6 +201,10 @@ export class BotService {
 
       case BotCommands.MASTERFUND_VINACHAIN:
         await this.handleMasterFundVinachainCommand(chatId, userId, msg.text);
+        break;
+
+      case BotCommands.MASTERFUND_TRANSFI:
+        await this.handleMasterFundTransfiCommand(chatId, userId);
         break;
 
       case BotCommands.MONITOR_MASTER_FUND:
@@ -497,6 +503,58 @@ Bot sẽ gửi thông báo khi số dư của đối tác xuống dưới ngư�
       }
     } catch (error) {
       this.logger.error('Error in handleMasterFundVinachainCommand:', error);
+      await this.sendMessage(chatId, getMessage(BotMessages.ERROR_GENERAL));
+    }
+  }
+
+  /**
+   * Xử lý command /masterfund_transfi
+   */
+  private async handleMasterFundTransfiCommand(
+    chatId: number,
+    userId: number,
+  ): Promise<void> {
+    try {
+      // Kiểm tra quyền admin
+      const hasPermission = await this.authService.hasPermission(
+        userId,
+        UserRole.ADMIN,
+      );
+
+      if (!hasPermission) {
+        await this.sendMessage(
+          chatId,
+          getMessage(BotMessages.ERROR_NO_PERMISSION),
+        );
+        return;
+      }
+
+      const user = await this.authService.findByTelegramId(userId);
+      if (!user) {
+        await this.sendMessage(
+          chatId,
+          getMessage(BotMessages.ERROR_USER_NOT_FOUND),
+        );
+        return;
+      }
+
+      const result =
+        await this.masterFundTransfiControllerService.handleMasterFundTransfiCommand(
+          chatId,
+          userId,
+        );
+
+      if (result.success) {
+        await this.sendMessageWithKeyboard(
+          chatId,
+          result.message,
+          result.keyboard,
+        );
+      } else {
+        await this.sendMessage(chatId, result.message);
+      }
+    } catch (error) {
+      this.logger.error('Error in handleMasterFundTransfiCommand:', error);
       await this.sendMessage(chatId, getMessage(BotMessages.ERROR_GENERAL));
     }
   }
@@ -973,6 +1031,22 @@ Chọn tần suất kiểm tra:`;
             show_alert: false,
           });
           await this.handleHelpCommand(chatId, userId);
+          break;
+        case 'transfi_view_balance':
+          // Answer callback ngay để tránh timeout
+          await this.bot.answerCallbackQuery(callbackQuery.id, {
+            text: 'Đang tải...',
+            show_alert: false,
+          });
+          await this.handleTransfiViewBalance(chatId, userId);
+          break;
+        case 'transfi_back_to_menu':
+          // Answer callback ngay
+          await this.bot.answerCallbackQuery(callbackQuery.id);
+          this.logger.warn(
+            `User ${userId} (${chatId}) clicked "Quay lại" button in Transfi menu`,
+          );
+          await this.handleMasterFundTransfiCommand(chatId, userId);
           break;
         case 'master_interval_10':
           await this.handleMasterIntervalSelection(chatId, userId, 10);
@@ -1630,6 +1704,64 @@ Chọn partner từ danh sách bên dưới:`;
         chatId,
         '❌ Có lỗi xảy ra khi lấy trạng thái API!',
       );
+    }
+  }
+
+  /**
+   * Xử lý khi user chọn xem số tiền Transfi
+   */
+  private async handleTransfiViewBalance(
+    chatId: number,
+    userId: number,
+  ): Promise<void> {
+    try {
+      const user = await this.authService.findByTelegramId(userId);
+      if (!user) {
+        await this.sendMessage(
+          chatId,
+          getMessage(BotMessages.ERROR_USER_NOT_FOUND),
+        );
+        return;
+      }
+
+      const result =
+        await this.masterFundTransfiControllerService.handleViewBalance(
+          chatId,
+          userId,
+        );
+
+      if (result.success) {
+        // Gửi message với HTML format (đơn giản và ổn định hơn MarkdownV2)
+        try {
+          await this.bot.sendMessage(chatId, result.message, {
+            parse_mode: 'HTML',
+            reply_markup: result.keyboard,
+          });
+        } catch (error) {
+          // Nếu HTML fail, fallback sang plain text
+          this.logger.warn(
+            'Failed to send message with HTML, trying plain text:',
+            error,
+          );
+          const plainText = result.message
+            .replace(/<[^>]*>/g, '') // Remove HTML tags
+            .replace(/&amp;/g, '&')
+            .replace(/&lt;/g, '<')
+            .replace(/&gt;/g, '>');
+          await this.sendMessage(chatId, plainText);
+          // Gửi keyboard riêng
+          if (result.keyboard) {
+            await this.bot.sendMessage(chatId, 'Chọn:', {
+              reply_markup: result.keyboard,
+            });
+          }
+        }
+      } else {
+        await this.sendMessage(chatId, result.message);
+      }
+    } catch (error) {
+      this.logger.error('Error in handleTransfiViewBalance:', error);
+      await this.sendMessage(chatId, getMessage(BotMessages.ERROR_GENERAL));
     }
   }
 

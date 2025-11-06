@@ -57,32 +57,50 @@ export class MasterFundVinachainControllerService {
       const user = await this.authService.findByTelegramId(userId);
       const userRole = user?.role;
 
-      // Tạo message
-      const message = this.masterFundVinachainService.buildMasterFundMessage(
-        result.data.balance,
-        result.data.currency,
-        result.data.wallets,
-        isAuthorized,
-        userRole,
-      );
+      // Chỉ Admin và Dev mới có keyboard với các network
+      if (userRole === 'ADMIN' || userRole === 'DEV') {
+        // Tạo message đơn giản chỉ hiển thị balance và currency
+        const message =
+          this.masterFundVinachainService.buildSimpleMasterFundMessage(
+            result.data.balance,
+            result.data.currency,
+          );
 
-      // Tạo keyboard dựa trên role
-      let keyboard;
-      if (userRole === 'USER' || userRole === 'ADVANCED_USER') {
-        // User và Advanced User: keyboard cho partner wallet
+        // Tạo keyboard với 6 nút: BEP20, ERC20, SOL, TON, TRC20, Partner Deposit Wallet
+        const keyboard = MessageBuilder.buildMasterFundNetworkKeyboard(
+          result.data.wallets,
+          this.masterFundVinachainService.getPartnerWalletAddress(),
+        );
+
+        this.logger.log('Success: true', message);
+        return {
+          success: true,
+          message,
+          keyboard,
+        };
+      } else {
+        // User và Advanced User: giữ nguyên cách cũ
+        const message = this.masterFundVinachainService.buildMasterFundMessage(
+          result.data.balance,
+          result.data.currency,
+          result.data.wallets,
+          isAuthorized,
+          userRole,
+        );
+
+        // Tạo keyboard cho partner wallet
         const partnerWalletAddress =
           this.masterFundVinachainService.getPartnerWalletAddress();
-        keyboard =
+        const keyboard =
           MessageBuilder.buildCopyPartnerWalletKeyboard(partnerWalletAddress);
-      }
-      // Admin và Dev: không có keyboard (có thể copy trực tiếp từ text)
 
-      this.logger.log('Success: true', message);
-      return {
-        success: true,
-        message,
-        keyboard,
-      };
+        this.logger.log('Success: true', message);
+        return {
+          success: true,
+          message,
+          keyboard,
+        };
+      }
     } catch (error) {
       this.logger.error('Error in handleMasterFundVinachainCommand:', error);
       await this.discordWebhook.auditWebhook(
@@ -100,5 +118,55 @@ export class MasterFundVinachainControllerService {
         message: getMessage(BotMessages.ERROR_GENERAL),
       };
     }
+  }
+
+  /**
+   * Lấy địa chỉ ví theo network
+   */
+  async getWalletAddressByNetwork(
+    network: string,
+  ): Promise<{ success: boolean; address?: string; message?: string }> {
+    try {
+      // Lấy thông tin Master Fund từ API
+      const result = await this.masterFundVinachainService.getMasterFundInfo();
+
+      if (!result.success || !result.data) {
+        return {
+          success: false,
+          message: result.message || 'Không thể lấy thông tin Master Fund',
+        };
+      }
+
+      // Tìm wallet theo network
+      const networkUpper = network.toUpperCase();
+      const wallet = result.data.wallets.find(
+        (w) => w.network.toUpperCase() === networkUpper,
+      );
+
+      if (!wallet) {
+        return {
+          success: false,
+          message: `Không tìm thấy ví cho network ${network}`,
+        };
+      }
+
+      return {
+        success: true,
+        address: wallet.address,
+      };
+    } catch (error) {
+      this.logger.error('Error in getWalletAddressByNetwork:', error);
+      return {
+        success: false,
+        message: 'Lỗi khi lấy địa chỉ ví',
+      };
+    }
+  }
+
+  /**
+   * Lấy partner wallet address
+   */
+  getPartnerWalletAddress(): string {
+    return this.masterFundVinachainService.getPartnerWalletAddress();
   }
 }

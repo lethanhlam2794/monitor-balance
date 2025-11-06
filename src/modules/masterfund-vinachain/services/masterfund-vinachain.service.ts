@@ -142,6 +142,23 @@ export class MasterFundVinachainService {
   }
 
   /**
+   * Tạo message đơn giản chỉ hiển thị balance và currency (cho Admin)
+   */
+  buildSimpleMasterFundMessage(balance: number, currency: string): string {
+    const header = escapeMarkdownV2('Master Fund Balance');
+    const currencyLabel = escapeMarkdownV2('Currency:');
+    const balanceLabel = escapeMarkdownV2('Balance:');
+    const lastUpdate = escapeMarkdownV2('Last Updated:');
+
+    return (
+      `${header}\n\n` +
+      `*${currencyLabel}* ${escapeMarkdownV2(currency)}\n` +
+      `*${balanceLabel}* ${escapeMarkdownV2(balance.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }))} ${escapeMarkdownV2(currency)}\n\n` +
+      `_${lastUpdate} ${escapeMarkdownV2(new Date().toLocaleString('vi-VN'))}_`
+    );
+  }
+
+  /**
    * Tạo message hiển thị thông tin Master Fund
    */
   buildMasterFundMessage(

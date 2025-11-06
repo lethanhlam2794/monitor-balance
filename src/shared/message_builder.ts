@@ -11,6 +11,7 @@ import {
 import {
   COMMANDS_BY_ROLE,
   getCommandDescription,
+  BotCommands,
 } from './enums/bot-commands.enum';
 import TelegramBot from 'node-telegram-bot-api';
 
@@ -35,7 +36,8 @@ export const MessageBuilder = {
     hasDev: boolean,
   ): string => {
     let message = getMessage(BotMessages.HELP_HEADER);
-    message += ` **Role của bạn:** ${roleDescription}\n\n`;
+    // TODO: Add role description back
+    // message += ` **Role của bạn:** ${roleDescription}\n\n`;
 
     // Commands cơ bản
     message += ` **Commands cơ bản:**\n`;
@@ -71,7 +73,7 @@ export const MessageBuilder = {
       message += '\n';
     }
 
-    message += getMessage(BotMessages.HELP_FOOTER);
+    // message += getMessage(BotMessages.HELP_FOOTER);
     return message;
   },
 
@@ -203,5 +205,149 @@ ${lastUpdate}${escapeMarkdownV2(new Date().toLocaleString('vi-VN'))}`;
     walletAddress: string,
   ): TelegramBot.InlineKeyboardMarkup => {
     return MessageBuilder.buildCopyWalletKeyboard(walletAddress);
+  },
+
+  /**
+   * Tạo inline keyboard với nút /help
+   */
+  buildHelpKeyboard: (): TelegramBot.InlineKeyboardMarkup => {
+    return {
+      inline_keyboard: [
+        [
+          {
+            text: '❓ Hướng dẫn / Help',
+            callback_data: 'help',
+          },
+        ],
+      ],
+    };
+  },
+
+  /**
+   * Merge keyboard hiện có với nút /help
+   * Nếu keyboard đã có, thêm nút /help vào hàng cuối cùng hoặc tạo hàng mới
+   */
+  mergeKeyboardWithHelp: (
+    keyboard?: TelegramBot.InlineKeyboardMarkup,
+  ): TelegramBot.InlineKeyboardMarkup => {
+    const helpButton: TelegramBot.InlineKeyboardButton = {
+      text: '❓ Hướng dẫn / Help',
+      callback_data: 'help',
+    };
+
+    // Nếu không có keyboard, tạo mới chỉ với nút /help
+    if (!keyboard || !keyboard.inline_keyboard) {
+      return MessageBuilder.buildHelpKeyboard();
+    }
+
+    // Lấy keyboard hiện có
+    const existingKeyboard = [...keyboard.inline_keyboard];
+
+    // Kiểm tra xem đã có nút /help chưa
+    const hasHelpButton = existingKeyboard.some((row) =>
+      row.some((button) => button.callback_data === 'help'),
+    );
+
+    if (hasHelpButton) {
+      // Nếu đã có nút /help, trả về keyboard hiện có
+      return keyboard;
+    }
+
+    // Thêm nút /help vào hàng cuối cùng nếu hàng đó còn chỗ (tối đa 2 nút/hàng)
+    const lastRow = existingKeyboard[existingKeyboard.length - 1];
+    if (lastRow && lastRow.length < 2) {
+      // Thêm vào hàng cuối nếu còn chỗ
+      lastRow.push(helpButton);
+    } else {
+      // Tạo hàng mới cho nút /help
+      existingKeyboard.push([helpButton]);
+    }
+
+    return {
+      inline_keyboard: existingKeyboard,
+    };
+  },
+
+  /**
+   * Tạo keyboard với các nút network cho Master Fund (Admin/Dev)
+   * Networks: BEP20, ERC20, SOL, TON, TRC20, Partner Deposit Wallet
+   */
+  buildMasterFundNetworkKeyboard: (
+    wallets: Array<{ network: string; address: string }>,
+    partnerWalletAddress: string,
+  ): TelegramBot.InlineKeyboardMarkup => {
+    // Map network names từ API với display names
+    const networkMap: Record<string, string> = {
+      BEP20: 'BEP20',
+      ERC20: 'ERC20',
+      SOL: 'SOL',
+      TON: 'TON',
+      TRC20: 'TRC20',
+    };
+
+    // Tìm các wallets từ API
+    const walletMap = new Map<string, string>();
+    wallets.forEach((wallet) => {
+      const networkName = wallet.network.toUpperCase();
+      if (networkMap[networkName]) {
+        walletMap.set(networkName, wallet.address);
+      }
+    });
+
+    // Tạo buttons cho các networks
+    // Chỉ lưu network name trong callback_data để tránh vượt quá giới hạn 64 bytes
+    const buttons: TelegramBot.InlineKeyboardButton[][] = [];
+
+    // Hàng 1: BEP20, ERC20
+    buttons.push([
+      {
+        text: 'BEP20',
+        callback_data: 'master_wallet_BEP20',
+      },
+      {
+        text: 'ERC20',
+        callback_data: 'master_wallet_ERC20',
+      },
+    ]);
+
+    // Hàng 2: SOL, TON
+    buttons.push([
+      {
+        text: 'SOL',
+        callback_data: 'master_wallet_SOL',
+      },
+      {
+        text: 'TON',
+        callback_data: 'master_wallet_TON',
+      },
+    ]);
+
+    // Hàng 3: TRC20
+    buttons.push([
+      {
+        text: 'TRC20',
+        callback_data: 'master_wallet_TRC20',
+      },
+    ]);
+
+    // Hàng 4: Partner Deposit Wallet
+    buttons.push([
+      {
+        text: 'Partner Deposit Wallet',
+        callback_data: 'master_wallet_PARTNER',
+      },
+    ]);
+
+    return {
+      inline_keyboard: buttons,
+    };
+  },
+
+  /**
+   * Tạo message hiển thị wallet address với nút copy
+   */
+  buildMasterFundWalletMessage: (network: string, address: string): string => {
+    const networkLabel = escapeMarkdownV2(`${network} Address:`);
+    return `*${networkLabel}*\n\n🔴 \`${escapeMarkdownV2(address)}\``;
   },
 };

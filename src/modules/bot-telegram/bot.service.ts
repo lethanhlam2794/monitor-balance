@@ -44,6 +44,13 @@ export class BotService {
   private readonly logger = new Logger(BotService.name);
   private bot: TelegramBot;
 
+  // Retry tracking
+  private retryCount = 0;
+  private maxRetries = 5;
+  private retryCooldown = 60000; // 1 minute cooldown after max retries
+  private lastRetryTime = 0;
+  private isRestarting = false;
+
   constructor(
     private configService: ConfigService,
     private authService: AuthService,
@@ -73,13 +80,13 @@ export class BotService {
       return;
     }
 
-    // Thêm retry logic và timeout settings
+    // Thêm retry logic và timeout settings với cấu hình tốt hơn
     this.bot = new TelegramBot(token, {
       polling: {
         interval: 1000,
         autoStart: true,
         params: {
-          timeout: 10,
+          timeout: 30, // Tăng timeout lên 30 giây để giảm lỗi timeout
         },
       },
     });
@@ -97,29 +104,23 @@ export class BotService {
       // Không restart bot ngay lập tức để tránh loop
     });
 
-    // Xử lý polling error với retry
+    // Xử lý polling error với retry logic cải thiện
     this.bot.on('polling_error', (error) => {
       this.logger.error('Telegram Bot Polling Error:', error);
 
       // Chỉ restart nếu là lỗi nghiêm trọng
-      if (
+      const isCriticalError =
         error.message?.includes('ECONNRESET') ||
-        error.message?.includes('EFATAL')
-      ) {
-        this.logger.warn(
-          'Attempting to restart bot due to connection error...',
-        );
-        setTimeout(() => {
-          try {
-            this.bot.stopPolling();
-            setTimeout(() => {
-              this.bot.startPolling();
-              this.logger.log('Bot polling restarted successfully');
-            }, 5000); // Wait 5 seconds before restart
-          } catch (restartError) {
-            this.logger.error('Failed to restart bot:', restartError);
-          }
-        }, 10000); // Wait 10 seconds before attempting restart
+        error.message?.includes('EFATAL') ||
+        error.message?.includes('ETIMEDOUT') ||
+        error.message?.includes('ENOTFOUND') ||
+        error.message?.includes('ECONNREFUSED');
+
+      if (isCriticalError) {
+        this.handlePollingError(error);
+      } else {
+        // Reset retry count cho lỗi không nghiêm trọng
+        this.retryCount = 0;
       }
     });
 
@@ -132,6 +133,109 @@ export class BotService {
     this.bot.on('callback_query', async (callbackQuery) => {
       await this.handleCallbackQuery(callbackQuery);
     });
+  }
+
+  /**
+   * Xử lý lỗi polling với exponential backoff và giới hạn retry
+   */
+  private handlePollingError(error: Error): void {
+    const now = Date.now();
+
+    // Kiểm tra cooldown period
+    if (this.retryCount >= this.maxRetries) {
+      const timeSinceLastRetry = now - this.lastRetryTime;
+      if (timeSinceLastRetry < this.retryCooldown) {
+        const remainingCooldown = Math.ceil(
+          (this.retryCooldown - timeSinceLastRetry) / 1000,
+        );
+        this.logger.warn(
+          `Bot đã retry quá ${this.maxRetries} lần. Đợi ${remainingCooldown} giây trước khi thử lại...`,
+        );
+        return;
+      }
+      // Reset retry count sau cooldown
+      this.retryCount = 0;
+      this.logger.log('Reset retry count sau cooldown period');
+    }
+
+    // Nếu đang restart, không restart lại
+    if (this.isRestarting) {
+      this.logger.warn('Bot đang restart, bỏ qua lỗi này');
+      return;
+    }
+
+    this.retryCount++;
+    this.lastRetryTime = now;
+
+    // Exponential backoff: 5s, 10s, 20s, 40s, 80s
+    const baseDelay = 5000;
+    const backoffDelay = Math.min(
+      baseDelay * Math.pow(2, this.retryCount - 1),
+      80000, // Max 80 seconds
+    );
+
+    this.logger.warn(
+      `Lỗi kết nối polling (lần ${this.retryCount}/${this.maxRetries}). Sẽ thử lại sau ${backoffDelay / 1000} giây...`,
+    );
+
+    // Log chi tiết lỗi
+    this.logger.error(
+      `Chi tiết lỗi: ${error.message || JSON.stringify(error)}`,
+    );
+
+    // Gửi thông báo đến Discord nếu retry nhiều lần
+    if (this.retryCount >= 3) {
+      this.discordWebhookService.auditWebhook(
+        'Bot Polling Error - Multiple Retries',
+        `Bot đang gặp lỗi kết nối và đã retry ${this.retryCount} lần`,
+        {
+          error: error.message,
+          retryCount: this.retryCount,
+          maxRetries: this.maxRetries,
+          timestamp: new Date(),
+        },
+      );
+    }
+
+    // Thực hiện restart với exponential backoff
+    setTimeout(() => {
+      this.restartBotPolling();
+    }, backoffDelay);
+  }
+
+  /**
+   * Restart bot polling một cách an toàn
+   */
+  private async restartBotPolling(): Promise<void> {
+    if (this.isRestarting) {
+      return;
+    }
+
+    this.isRestarting = true;
+
+    try {
+      this.logger.log('Đang dừng bot polling...');
+      await this.bot.stopPolling();
+
+      // Đợi một chút trước khi start lại
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+
+      this.logger.log('Đang khởi động lại bot polling...');
+      await this.bot.startPolling();
+
+      // Reset retry count khi restart thành công
+      this.retryCount = 0;
+      this.logger.log(
+        `Bot polling đã được restart thành công. Retry count đã được reset.`,
+      );
+    } catch (restartError) {
+      this.logger.error('Failed to restart bot:', restartError);
+      this.logger.error(
+        `Retry count: ${this.retryCount}/${this.maxRetries}. Sẽ thử lại sau...`,
+      );
+    } finally {
+      this.isRestarting = false;
+    }
   }
 
   private async handleMessage(msg: TelegramMessage): Promise<void> {
@@ -1058,8 +1162,17 @@ Chọn tần suất kiểm tra:`;
           await this.handleMasterIntervalSelection(chatId, userId, 30);
           break;
         default:
+          // Xử lý callback cho master fund wallet selection
+          if (data?.startsWith('master_wallet_')) {
+            await this.handleMasterFundWalletCallback(
+              chatId,
+              userId,
+              data,
+              callbackQuery.id,
+            );
+          }
           // Xử lý callback cho partner selection
-          if (data?.startsWith('view_partner_')) {
+          else if (data?.startsWith('view_partner_')) {
             const partnerName = data.replace('view_partner_', '');
             await this.handleViewPartnerCallback(
               chatId,
@@ -1085,16 +1198,111 @@ Chọn tần suất kiểm tra:`;
     }
   }
 
+  /**
+   * Xử lý callback khi bấm vào các nút network trong Master Fund
+   */
+  private async handleMasterFundWalletCallback(
+    chatId: number,
+    userId: number,
+    callbackData: string,
+    callbackQueryId: string,
+  ): Promise<void> {
+    try {
+      // Parse callback_data: master_wallet_NETWORK
+      const network = callbackData.replace('master_wallet_', ''); // BEP20, ERC20, SOL, TON, TRC20, hoặc PARTNER
+
+      if (!network) {
+        await this.bot.answerCallbackQuery(callbackQueryId, {
+          text: 'Lỗi: Không thể lấy thông tin network',
+          show_alert: false,
+        });
+        return;
+      }
+
+      let address: string | null = null;
+      let displayName: string;
+
+      // Nếu là Partner Deposit Wallet, lấy từ config
+      if (network === 'PARTNER') {
+        address =
+          this.masterFundVinachainControllerService.getPartnerWalletAddress();
+        displayName = 'Partner Deposit Wallet';
+      } else {
+        // Lấy địa chỉ từ API/service
+        const result =
+          await this.masterFundVinachainControllerService.getWalletAddressByNetwork(
+            network,
+          );
+
+        if (!result.success || !result.address) {
+          await this.bot.answerCallbackQuery(callbackQueryId, {
+            text: `Không tìm thấy địa chỉ ví cho ${network}`,
+            show_alert: false,
+          });
+          return;
+        }
+
+        address = result.address;
+        displayName = network;
+      }
+
+      if (!address) {
+        await this.bot.answerCallbackQuery(callbackQueryId, {
+          text: 'Lỗi: Không tìm thấy địa chỉ ví',
+          show_alert: false,
+        });
+        return;
+      }
+
+      // Tạo message hiển thị địa chỉ
+      const message = MessageBuilder.buildMasterFundWalletMessage(
+        displayName,
+        address,
+      );
+
+      // Tạo keyboard với nút copy
+      const keyboard = MessageBuilder.buildCopyWalletKeyboard(address);
+
+      // Gửi message với keyboard
+      await this.sendMessageWithKeyboard(chatId, message, keyboard);
+    } catch (error) {
+      this.logger.error('Error in handleMasterFundWalletCallback:', error);
+      await this.bot.answerCallbackQuery(callbackQueryId, {
+        text: 'Lỗi khi xử lý yêu cầu',
+        show_alert: false,
+      });
+    }
+  }
+
   async sendMessage(
     chatId: number,
     text: string,
     options?: TelegramBot.SendMessageOptions,
   ): Promise<TelegramBot.Message> {
     try {
+      // Tự động thêm nút /help vào keyboard
+      let keyboardWithHelp: TelegramBot.InlineKeyboardMarkup | undefined;
+
+      if (options?.reply_markup) {
+        // Chỉ merge với InlineKeyboardMarkup
+        if ('inline_keyboard' in options.reply_markup) {
+          keyboardWithHelp = MessageBuilder.mergeKeyboardWithHelp(
+            options.reply_markup as TelegramBot.InlineKeyboardMarkup,
+          );
+        } else {
+          // Nếu là ReplyKeyboardMarkup hoặc ReplyKeyboardRemove, giữ nguyên và thêm InlineKeyboardMarkup
+          keyboardWithHelp = MessageBuilder.buildHelpKeyboard();
+        }
+      } else {
+        // Không có keyboard, thêm keyboard với nút /help
+        keyboardWithHelp = MessageBuilder.buildHelpKeyboard();
+      }
+
       // Mặc định không dùng Markdown để tránh lỗi parse
       return await this.bot.sendMessage(chatId, text, {
         parse_mode: undefined,
         ...options,
+        reply_markup: keyboardWithHelp,
       });
     } catch (error) {
       this.logger.error(`Error sending message to ${chatId}:`, error);
@@ -1108,9 +1316,12 @@ Chọn tần suất kiểm tra:`;
     keyboard?: TelegramBot.InlineKeyboardMarkup,
   ): Promise<void> {
     try {
+      // Tự động thêm nút /help vào keyboard
+      const keyboardWithHelp = MessageBuilder.mergeKeyboardWithHelp(keyboard);
+
       await this.bot.sendMessage(chatId, text, {
         parse_mode: 'MarkdownV2',
-        reply_markup: keyboard,
+        reply_markup: keyboardWithHelp,
       });
     } catch (error) {
       this.logger.error(
@@ -1120,11 +1331,14 @@ Chọn tần suất kiểm tra:`;
 
       // Try sending without Markdown if MarkdownV2 fails
       try {
+        // Tự động thêm nút /help vào keyboard
+        const keyboardWithHelp = MessageBuilder.mergeKeyboardWithHelp(keyboard);
+
         await this.bot.sendMessage(
           chatId,
           text.replace(/[*_`[\]()~>#+=|{}.!-]/g, ''),
           {
-            reply_markup: keyboard,
+            reply_markup: keyboardWithHelp,
           },
         );
       } catch (fallbackError) {

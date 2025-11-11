@@ -17,7 +17,8 @@ import { PartnerControllerService } from '../balance-bsc/controllers/partner.con
 import { MasterFundVinachainControllerService } from '../masterfund-vinachain/controllers/masterfund-vinachain.controller';
 import { MasterFundTransfiControllerService } from '../masterfund-transfi/controllers/masterfund-transfi.controller';
 import { MasterFundMonitoringService } from '../cron/services/master-fund-monitoring.service';
-import { MessageBuilder } from '@shared/message_builder';
+import { MessageBuilder, escapeMarkdownV2 } from '@shared/message_builder';
+import { KeyboardBuilder, Partner } from '@shared/keyboard-builder';
 import { BotCommands } from '@shared/enums/bot-commands.enum';
 import {
   getMessage,
@@ -352,10 +353,19 @@ export class BotService {
         break;
 
       default:
-        await this.sendMessage(
-          chatId,
-          getMessage(BotMessages.ERROR_UNSUPPORTED_COMMAND),
-        );
+        // Xử lý command /transficreateprefund
+        if (command?.startsWith('/transficreateprefund')) {
+          await this.handleTransfiCreatePrefundCommand(
+            chatId,
+            userId,
+            msg.text,
+          );
+        } else {
+          await this.sendMessage(
+            chatId,
+            getMessage(BotMessages.ERROR_UNSUPPORTED_COMMAND),
+          );
+        }
     }
   }
 
@@ -584,7 +594,7 @@ Bot sẽ gửi thông báo khi số dư của đối tác xuống dưới ngư�
       // Gửi loading message
       const loadingMsg = await this.sendMessage(
         chatId,
-        'Đang tải thông tin Master Fund...',
+        'Đang tải thông tin quỹ đối ứng quốc tế...',
       );
 
       const result =
@@ -595,12 +605,17 @@ Bot sẽ gửi thông báo khi số dư của đối tác xuống dưới ngư�
         );
 
       if (result.success) {
+        // Merge keyboard với nút /help trước khi edit message
+        const keyboardWithHelp = KeyboardBuilder.mergeKeyboardWithHelp(
+          result.keyboard,
+        );
+
         // Edit loading message với kết quả và keyboard
         await this.bot.editMessageText(result.message, {
           chat_id: chatId,
           message_id: loadingMsg.message_id,
           parse_mode: 'MarkdownV2',
-          reply_markup: result.keyboard,
+          reply_markup: keyboardWithHelp,
         });
       } else {
         await this.sendMessage(chatId, result.message);
@@ -683,9 +698,9 @@ Bot sẽ gửi thông báo khi số dư của đối tác xuống dưới ngư�
 
       const message = `🔔 *Đặt thông báo vượt ngưỡng khi*
 
-Chọn ngưỡng cảnh báo cho Master Fund:
+Chọn ngưỡng cảnh báo cho quỹ đối ứng quốc tế:
 
-Bot sẽ gửi thông báo khi số dư Master Fund xuống dưới ngưỡng đã chọn\\.`;
+Bot sẽ gửi thông báo khi số dư quỹ đối ứng quốc tế xuống dưới ngưỡng đã chọn\\.`;
 
       await this.sendMessageWithKeyboard(
         chatId,
@@ -699,7 +714,7 @@ Bot sẽ gửi thông báo khi số dư Master Fund xuống dưới ngưỡng đ
   }
 
   private getMasterFundMonitorHelpMessage(): string {
-    return `**Đặt nhắc nhở kiểm tra số dư Master Fund**
+    return `**Đặt nhắc nhở kiểm tra số dư quỹ đối ứng quốc tế**
 
 **Cú pháp:** \`/monitor_master_fund\`
 
@@ -747,7 +762,7 @@ Sử dụng lệnh này để chọn ngưỡng cảnh báo từ menu hoặc nh�
   }
 
   /**
-   * Xử lý command /off_monitor_master_fund - Tắt nhắc nhở kiểm tra Master Fund
+   * Xử lý command /off_monitor_master_fund - Tắt nhắc nhở kiểm tra quỹ đối ứng quốc tế
    */
   private async handleOffMonitorMasterFundCommand(
     chatId: number,
@@ -763,7 +778,7 @@ Sử dụng lệnh này để chọn ngưỡng cảnh báo từ menu hoặc nh�
         return;
       }
 
-      // Gọi service để tắt reminder Master Fund
+      // Gọi service để tắt reminder quỹ đối ứng quốc tế
       const success =
         await this.masterFundMonitoringService.addMasterFundReminder(
           userId,
@@ -774,12 +789,12 @@ Sử dụng lệnh này để chọn ngưỡng cảnh báo từ menu hoặc nh�
       if (success) {
         await this.sendMessage(
           chatId,
-          '✅ Đã tắt nhắc nhở theo dõi Master Fund thành công!',
+          '✅ Đã tắt nhắc nhở theo dõi quỹ đối ứng quốc tế thành công!',
         );
       } else {
         await this.sendMessage(
           chatId,
-          '❌ Không tìm thấy nhắc nhở Master Fund nào để tắt!',
+          '❌ Không tìm thấy nhắc nhở quỹ đối ứng quốc tế nào để tắt!',
         );
       }
     } catch (error) {
@@ -890,6 +905,38 @@ Sử dụng lệnh này để chọn ngưỡng cảnh báo từ menu hoặc nh�
       return;
     }
 
+    // Kiểm tra nếu đang chờ nhập số tiền custom cho transfi
+    const isWaitingTransfiCustomAmount = await this.cacheManager.get<{
+      cryptoTicker: string;
+    }>(`transfi_custom_amount:${userId}`);
+
+    if (isWaitingTransfiCustomAmount) {
+      await this.handleTransfiCustomAmountInput(
+        msg.chat.id,
+        userId,
+        text,
+        isWaitingTransfiCustomAmount.cryptoTicker,
+      );
+      return;
+    }
+
+    // Kiểm tra nếu đang chờ nhập sendersWalletAddress cho transfi
+    const isWaitingTransfiWallet = await this.cacheManager.get<{
+      cryptoTicker: string;
+      amount: number;
+    }>(`transfi_wallet:${userId}`);
+
+    if (isWaitingTransfiWallet) {
+      await this.handleTransfiWalletInput(
+        msg.chat.id,
+        userId,
+        text,
+        isWaitingTransfiWallet.cryptoTicker,
+        isWaitingTransfiWallet.amount,
+      );
+      return;
+    }
+
     // Xử lý message thường
     const response = getRegularMessageResponse(text);
     await this.sendMessage(msg.chat.id, response);
@@ -967,11 +1014,11 @@ Chọn tần suất kiểm tra:`;
       );
       await this.sendMessage(
         chatId,
-        `*Nhập ngưỡng tùy chỉnh cho Master Fund*
+        `*Nhập ngưỡng tùy chỉnh cho quỹ đối ứng quốc tế*
 
 Vui lòng nhập số USDT cho ngưỡng cảnh báo \\(ví dụ: 2000\\)
 
-Bot sẽ gửi thông báo khi số dư Master Fund xuống dưới ngưỡng này\\.`,
+Bot sẽ gửi thông báo khi số dư quỹ đối ứng quốc tế xuống dưới ngưỡng này\\.`,
       );
     } catch (error) {
       this.logger.error('Error in handleMasterCustomThresholdRequest:', error);
@@ -1006,14 +1053,14 @@ Bot sẽ gửi thông báo khi số dư Master Fund xuống dưới ngưỡng n�
         );
 
       const message = success
-        ? `**✅ Đã đặt nhắc nhở Master Fund thành công!**
+        ? `**✅ Đã đặt nhắc nhở quỹ đối ứng quốc tế thành công!**
 
 **Ngưỡng cảnh báo:** ${threshold} USDT
 **Khoảng cách kiểm tra:** ${intervalMinutes} phút
 **Trạng thái:** Hoạt động
 
-Bot sẽ tự động kiểm tra số dư Master Fund và gửi cảnh báo khi số dư < ${threshold} USDT\\.`
-        : '❌ Có lỗi xảy ra khi đặt nhắc nhở Master Fund!';
+Bot sẽ tự động kiểm tra số dư quỹ đối ứng quốc tế và gửi cảnh báo khi số dư < ${threshold} USDT\\.`
+        : '❌ Có lỗi xảy ra khi đặt nhắc nhở quỹ đối ứng quốc tế!';
 
       await this.sendMessage(chatId, message);
     } catch (error) {
@@ -1139,7 +1186,7 @@ Chọn tần suất kiểm tra:`;
         case 'transfi_view_balance':
           // Answer callback ngay để tránh timeout
           await this.bot.answerCallbackQuery(callbackQuery.id, {
-            text: 'Đang tải...',
+            text: 'Bạn bình tĩnh. Tôi sẽ quay lại ngay...',
             show_alert: false,
           });
           await this.handleTransfiViewBalance(chatId, userId);
@@ -1152,6 +1199,14 @@ Chọn tần suất kiểm tra:`;
           );
           await this.handleMasterFundTransfiCommand(chatId, userId);
           break;
+        case 'transfi_topup':
+          // Answer callback ngay
+          await this.bot.answerCallbackQuery(callbackQuery.id, {
+            text: 'Bạn bình tĩnh. Tôi sẽ quay lại ngay...',
+            show_alert: false,
+          });
+          await this.handleTransfiTopup(chatId, userId);
+          break;
         case 'master_interval_10':
           await this.handleMasterIntervalSelection(chatId, userId, 10);
           break;
@@ -1162,7 +1217,7 @@ Chọn tần suất kiểm tra:`;
           await this.handleMasterIntervalSelection(chatId, userId, 30);
           break;
         default:
-          // Xử lý callback cho master fund wallet selection
+          // Xử lý callback cho quỹ đối ứng quốc tế wallet selection
           if (data?.startsWith('master_wallet_')) {
             await this.handleMasterFundWalletCallback(
               chatId,
@@ -1183,6 +1238,62 @@ Chọn tần suất kiểm tra:`;
           } else if (data?.startsWith('monitor_partner_')) {
             const partnerName = data.replace('monitor_partner_', '');
             await this.handlePartnerSelection(chatId, userId, partnerName);
+          } else if (data?.startsWith('transfi_symbol_')) {
+            const symbol = data.replace('transfi_symbol_', '');
+            await this.handleTransfiSymbolSelection(chatId, userId, symbol);
+          } else if (data?.startsWith('transfi_network_')) {
+            // Format: transfi_network_<symbol>_<network>
+            const parts = data.replace('transfi_network_', '').split('_');
+            const symbol = parts[0];
+            const network = parts.slice(1).join('_'); // Trường hợp network có dấu gạch dưới
+            await this.handleTransfiNetworkSelection(
+              chatId,
+              userId,
+              symbol,
+              network,
+            );
+          } else if (data?.startsWith('transfi_amount_')) {
+            await this.bot.answerCallbackQuery(callbackQuery.id);
+            if (data.startsWith('transfi_amount_custom_')) {
+              // Format: transfi_amount_custom_<cryptoTicker>
+              const cryptoTicker = data.replace('transfi_amount_custom_', '');
+              await this.handleTransfiCustomAmount(
+                chatId,
+                userId,
+                cryptoTicker,
+              );
+            } else {
+              // Format: transfi_amount_<cryptoTicker>_<amount>
+              // Tách từ cuối lên: amount là số cuối cùng, phần còn lại là cryptoTicker
+              const withoutPrefix = data.replace('transfi_amount_', '');
+              const lastUnderscoreIndex = withoutPrefix.lastIndexOf('_');
+
+              if (lastUnderscoreIndex === -1) {
+                this.logger.error(`Invalid transfi_amount callback: ${data}`);
+                return;
+              }
+
+              const cryptoTicker = withoutPrefix.substring(
+                0,
+                lastUnderscoreIndex,
+              );
+              const amountStr = withoutPrefix.substring(
+                lastUnderscoreIndex + 1,
+              );
+              const amount = parseFloat(amountStr);
+
+              if (isNaN(amount) || amount <= 0) {
+                this.logger.error(`Invalid amount in callback: ${amountStr}`);
+                return;
+              }
+
+              await this.handleTransfiAmountSelection(
+                chatId,
+                userId,
+                cryptoTicker,
+                amount,
+              );
+            }
           } else {
             await this.bot.answerCallbackQuery(callbackQuery.id, {
               text: getMessage(BotMessages.CALLBACK_FEATURE_DEVELOPING),
@@ -1199,7 +1310,7 @@ Chọn tần suất kiểm tra:`;
   }
 
   /**
-   * Xử lý callback khi bấm vào các nút network trong Master Fund
+   * Xử lý callback khi bấm vào các nút network trong quỹ đối ứng quốc tế
    */
   private async handleMasterFundWalletCallback(
     chatId: number,
@@ -1261,7 +1372,8 @@ Chọn tần suất kiểm tra:`;
       );
 
       // Tạo keyboard với nút copy
-      const keyboard = MessageBuilder.buildCopyWalletKeyboard(address);
+      const keyboard =
+        KeyboardBuilder.buildCopyMultipleWalletsKeyboard(address);
 
       // Gửi message với keyboard
       await this.sendMessageWithKeyboard(chatId, message, keyboard);
@@ -1286,16 +1398,16 @@ Chọn tần suất kiểm tra:`;
       if (options?.reply_markup) {
         // Chỉ merge với InlineKeyboardMarkup
         if ('inline_keyboard' in options.reply_markup) {
-          keyboardWithHelp = MessageBuilder.mergeKeyboardWithHelp(
+          keyboardWithHelp = KeyboardBuilder.mergeKeyboardWithHelp(
             options.reply_markup as TelegramBot.InlineKeyboardMarkup,
           );
         } else {
           // Nếu là ReplyKeyboardMarkup hoặc ReplyKeyboardRemove, giữ nguyên và thêm InlineKeyboardMarkup
-          keyboardWithHelp = MessageBuilder.buildHelpKeyboard();
+          keyboardWithHelp = KeyboardBuilder.buildHelpKeyboard();
         }
       } else {
         // Không có keyboard, thêm keyboard với nút /help
-        keyboardWithHelp = MessageBuilder.buildHelpKeyboard();
+        keyboardWithHelp = KeyboardBuilder.buildHelpKeyboard();
       }
 
       // Mặc định không dùng Markdown để tránh lỗi parse
@@ -1317,7 +1429,7 @@ Chọn tần suất kiểm tra:`;
   ): Promise<void> {
     try {
       // Tự động thêm nút /help vào keyboard
-      const keyboardWithHelp = MessageBuilder.mergeKeyboardWithHelp(keyboard);
+      const keyboardWithHelp = KeyboardBuilder.mergeKeyboardWithHelp(keyboard);
 
       await this.bot.sendMessage(chatId, text, {
         parse_mode: 'MarkdownV2',
@@ -1332,7 +1444,8 @@ Chọn tần suất kiểm tra:`;
       // Try sending without Markdown if MarkdownV2 fails
       try {
         // Tự động thêm nút /help vào keyboard
-        const keyboardWithHelp = MessageBuilder.mergeKeyboardWithHelp(keyboard);
+        const keyboardWithHelp =
+          KeyboardBuilder.mergeKeyboardWithHelp(keyboard);
 
         await this.bot.sendMessage(
           chatId,
@@ -1376,89 +1489,27 @@ Chọn tần suất kiểm tra:`;
       // Get partners from database
       const partners = await this.partnerControllerService.getAllPartners();
 
-      if (!partners || partners.length === 0) {
-        // Fallback to default buttons if no partners
-        return {
-          inline_keyboard: [
-            [
-              {
-                text: '🏦 Buy Card Fund',
-                callback_data: 'monitor_partner_buycard',
-              },
-            ],
-            [{ text: '❌ Hủy', callback_data: 'monitor_cancel' }],
-          ],
-        };
-      }
-
-      // Create buttons for each partner
-      const buttons = partners.map((partner) => ({
-        text: `🏢 ${partner.displayName}`,
-        callback_data: `monitor_partner_${partner.name}`,
+      // Convert to Partner interface
+      const partnerList: Partner[] = partners.map((p) => ({
+        name: p.name,
+        displayName: p.displayName,
+        walletAddress: p.walletAddress,
       }));
 
-      // Split into rows of 2 buttons each
-      const rows: TelegramBot.InlineKeyboardButton[][] = [];
-      for (let i = 0; i < buttons.length; i += 2) {
-        rows.push(buttons.slice(i, i + 2));
-      }
-
-      // Add cancel button
-      rows.push([{ text: '❌ Hủy', callback_data: 'monitor_cancel' }]);
-
-      return { inline_keyboard: rows };
+      return KeyboardBuilder.buildPartnerSelectionKeyboard(partnerList);
     } catch (error) {
       this.logger.error('Error creating partner selection keyboard:', error);
       // Fallback to default buttons
-      return {
-        inline_keyboard: [
-          [
-            {
-              text: '🏦 Buy Card Fund',
-              callback_data: 'monitor_partner_buycard',
-            },
-          ],
-          [{ text: '❌ Hủy', callback_data: 'monitor_cancel' }],
-        ],
-      };
+      return KeyboardBuilder.buildPartnerSelectionKeyboard([]);
     }
   }
 
   private createBuyCardThresholdKeyboard() {
-    return {
-      inline_keyboard: [
-        [
-          { text: '200 USDT', callback_data: 'threshold_200' },
-          { text: '500 USDT', callback_data: 'threshold_500' },
-        ],
-        [
-          { text: '1000 USDT', callback_data: 'threshold_1000' },
-          { text: 'Số khác', callback_data: 'threshold_custom' },
-        ],
-        [{ text: '❌ Ngưng cài đặt', callback_data: 'threshold_cancel' }],
-      ],
-    };
+    return KeyboardBuilder.buildBuyCardThresholdKeyboard();
   }
 
   private createMasterFundThresholdKeyboard() {
-    return {
-      inline_keyboard: [
-        [
-          { text: '500 USDT', callback_data: 'master_threshold_500' },
-          { text: '1000 USDT', callback_data: 'master_threshold_1000' },
-        ],
-        [
-          { text: '1500 USDT', callback_data: 'master_threshold_1500' },
-          { text: 'Số khác', callback_data: 'master_threshold_custom' },
-        ],
-        [
-          {
-            text: '❌ Ngưng cài đặt',
-            callback_data: 'master_threshold_cancel',
-          },
-        ],
-      ],
-    };
+    return KeyboardBuilder.buildMasterFundThresholdKeyboard();
   }
 
   /**
@@ -1546,33 +1597,17 @@ Chọn partner từ danh sách bên dưới:`;
    * Create keyboard for partner list
    */
   private createPartnerListKeyboard(partners: any[]) {
-    const buttons = partners.map((partner) => ({
-      text: `🏢 ${partner.displayName}`,
-      callback_data: `monitor_partner_${partner.name}`,
+    const partnerList: Partner[] = partners.map((p) => ({
+      name: p.name,
+      displayName: p.displayName,
+      walletAddress: p.walletAddress,
     }));
 
-    // Split into rows of 2 buttons each
-    const rows: TelegramBot.InlineKeyboardButton[][] = [];
-    for (let i = 0; i < buttons.length; i += 2) {
-      rows.push(buttons.slice(i, i + 2));
-    }
-
-    // Add cancel button
-    rows.push([{ text: '❌ Hủy', callback_data: 'monitor_cancel' }]);
-
-    return { inline_keyboard: rows };
+    return KeyboardBuilder.buildPartnerSelectionKeyboard(partnerList);
   }
 
   private createIntervalKeyboard() {
-    return {
-      inline_keyboard: [
-        [
-          { text: '10 phút', callback_data: 'master_interval_10' },
-          { text: '15 phút', callback_data: 'master_interval_15' },
-        ],
-        [{ text: '30 phút', callback_data: 'master_interval_30' }],
-      ],
-    };
+    return KeyboardBuilder.buildMasterFundIntervalKeyboard();
   }
 
   // Helper methods for validation
@@ -1975,6 +2010,468 @@ Chọn partner từ danh sách bên dưới:`;
       }
     } catch (error) {
       this.logger.error('Error in handleTransfiViewBalance:', error);
+      await this.sendMessage(chatId, getMessage(BotMessages.ERROR_GENERAL));
+    }
+  }
+
+  /**
+   * Xử lý khi user chọn nạp
+   */
+  private async handleTransfiTopup(
+    chatId: number,
+    userId: number,
+  ): Promise<void> {
+    try {
+      const user = await this.authService.findByTelegramId(userId);
+      if (!user) {
+        await this.sendMessage(
+          chatId,
+          getMessage(BotMessages.ERROR_USER_NOT_FOUND),
+        );
+        return;
+      }
+
+      const result = await this.masterFundTransfiControllerService.handleTopup(
+        chatId,
+        userId,
+      );
+
+      if (result.success) {
+        await this.sendMessageWithKeyboard(
+          chatId,
+          result.message,
+          result.keyboard,
+        );
+      } else {
+        await this.sendMessage(chatId, result.message);
+      }
+    } catch (error) {
+      this.logger.error('Error in handleTransfiTopup:', error);
+      await this.sendMessage(chatId, getMessage(BotMessages.ERROR_GENERAL));
+    }
+  }
+
+  /**
+   * Xử lý khi user chọn symbol
+   */
+  private async handleTransfiSymbolSelection(
+    chatId: number,
+    userId: number,
+    symbol: string,
+  ): Promise<void> {
+    try {
+      const user = await this.authService.findByTelegramId(userId);
+      if (!user) {
+        await this.sendMessage(
+          chatId,
+          getMessage(BotMessages.ERROR_USER_NOT_FOUND),
+        );
+        return;
+      }
+
+      const result =
+        await this.masterFundTransfiControllerService.handleSymbolSelection(
+          chatId,
+          userId,
+          symbol,
+        );
+
+      if (result.success) {
+        await this.sendMessageWithKeyboard(
+          chatId,
+          result.message,
+          result.keyboard,
+        );
+      } else {
+        await this.sendMessage(chatId, result.message);
+      }
+    } catch (error) {
+      this.logger.error('Error in handleTransfiSymbolSelection:', error);
+      await this.sendMessage(chatId, getMessage(BotMessages.ERROR_GENERAL));
+    }
+  }
+
+  /**
+   * Xử lý khi user chọn network
+   */
+  private async handleTransfiNetworkSelection(
+    chatId: number,
+    userId: number,
+    symbol: string,
+    network: string,
+  ): Promise<void> {
+    try {
+      const user = await this.authService.findByTelegramId(userId);
+      if (!user) {
+        await this.sendMessage(
+          chatId,
+          getMessage(BotMessages.ERROR_USER_NOT_FOUND),
+        );
+        return;
+      }
+
+      const result =
+        await this.masterFundTransfiControllerService.handleNetworkSelection(
+          chatId,
+          userId,
+          symbol,
+          network,
+        );
+
+      if (result.success) {
+        // Lưu walletAddress và cryptoTicker vào cache để dùng sau
+        if (result.walletAddress && result.cryptoTicker) {
+          await this.cacheManager.set(
+            `transfi_wallet_info:${userId}`,
+            {
+              walletAddress: result.walletAddress,
+              cryptoTicker: result.cryptoTicker,
+            },
+            10 * 60 * 1000, // TTL 10 phút
+          );
+        }
+
+        await this.sendMessageWithKeyboard(
+          chatId,
+          result.message,
+          result.keyboard,
+        );
+      } else {
+        await this.sendMessage(chatId, result.message);
+      }
+    } catch (error) {
+      this.logger.error('Error in handleTransfiNetworkSelection:', error);
+      await this.sendMessage(chatId, getMessage(BotMessages.ERROR_GENERAL));
+    }
+  }
+
+  /**
+   * Xử lý khi user chọn số tiền
+   */
+  private async handleTransfiAmountSelection(
+    chatId: number,
+    userId: number,
+    cryptoTicker: string,
+    amount: number,
+  ): Promise<void> {
+    try {
+      // Lấy walletAddress từ cache
+      const walletInfo = await this.cacheManager.get<{
+        walletAddress: string;
+        cryptoTicker: string;
+      }>(`transfi_wallet_info:${userId}`);
+
+      const walletAddress =
+        walletInfo?.walletAddress || 'Không tìm thấy địa chỉ ví';
+
+      // Lưu state vào cache
+      await this.cacheManager.set(
+        `transfi_wallet:${userId}`,
+        { cryptoTicker, amount },
+        10 * 60 * 1000, // TTL 10 phút
+      );
+
+      // Tạo keyboard với nút copy
+      const keyboard = KeyboardBuilder.buildCopyMultipleWalletsKeyboard(
+        walletAddress,
+        '📋 Sao chép địa chỉ ví',
+        1,
+        false,
+      );
+
+      await this.sendMessageWithKeyboard(
+        chatId,
+        `💵 *${escapeMarkdownV2('Nạp tiền')} \\- ${escapeMarkdownV2(cryptoTicker)}*\n\n` +
+          `🔴 ${escapeMarkdownV2('Địa chỉ ví cần nạp')}:\n\`${escapeMarkdownV2(walletAddress)}\`\n\n` +
+          `${escapeMarkdownV2('Số tiền')}: ${escapeMarkdownV2(String(amount))} ${escapeMarkdownV2('USDT')}\n\n` +
+          `${escapeMarkdownV2('Vui lòng nhập địa chỉ ví gửi tiền của bạn')}:`,
+        keyboard,
+      );
+    } catch (error) {
+      this.logger.error('Error in handleTransfiAmountSelection:', error);
+      await this.sendMessage(chatId, getMessage(BotMessages.ERROR_GENERAL));
+    }
+  }
+
+  /**
+   * Xử lý khi user chọn "Số khác"
+   */
+  private async handleTransfiCustomAmount(
+    chatId: number,
+    userId: number,
+    cryptoTicker: string,
+  ): Promise<void> {
+    try {
+      // Lấy walletAddress từ cache
+      const walletInfo = await this.cacheManager.get<{
+        walletAddress: string;
+        cryptoTicker: string;
+      }>(`transfi_wallet_info:${userId}`);
+
+      const walletAddress =
+        walletInfo?.walletAddress || 'Không tìm thấy địa chỉ ví';
+
+      // Lưu state vào cache
+      await this.cacheManager.set(
+        `transfi_custom_amount:${userId}`,
+        { cryptoTicker },
+        10 * 60 * 1000, // TTL 10 phút
+      );
+
+      // Tạo keyboard với nút copy
+      const keyboard = KeyboardBuilder.buildCopyMultipleWalletsKeyboard(
+        walletAddress,
+        '📋 Sao chép địa chỉ ví',
+        1,
+        false,
+      );
+
+      await this.sendMessageWithKeyboard(
+        chatId,
+        `💵 *${escapeMarkdownV2('Nạp tiền')} \\- ${escapeMarkdownV2(cryptoTicker)}*\n\n` +
+          `🔴 ${escapeMarkdownV2('Địa chỉ ví cần nạp')}:\n\`${escapeMarkdownV2(walletAddress)}\`\n\n` +
+          `${escapeMarkdownV2('Vui lòng nhập số tiền bạn muốn nạp (chỉ nhập số, ví dụ: 3000)')}:`,
+        keyboard,
+      );
+    } catch (error) {
+      this.logger.error('Error in handleTransfiCustomAmount:', error);
+      await this.sendMessage(chatId, getMessage(BotMessages.ERROR_GENERAL));
+    }
+  }
+
+  /**
+   * Xử lý khi user nhập số tiền custom
+   */
+  private async handleTransfiCustomAmountInput(
+    chatId: number,
+    userId: number,
+    input: string,
+    cryptoTicker: string,
+  ): Promise<void> {
+    try {
+      // Xóa cache
+      await this.cacheManager.del(`transfi_custom_amount:${userId}`);
+
+      const amount = parseFloat(input.trim());
+
+      // Lấy walletAddress từ cache
+      const walletInfo = await this.cacheManager.get<{
+        walletAddress: string;
+        cryptoTicker: string;
+      }>(`transfi_wallet_info:${userId}`);
+
+      const walletAddress =
+        walletInfo?.walletAddress || 'Không tìm thấy địa chỉ ví';
+
+      if (isNaN(amount) || amount <= 0) {
+        // Tạo keyboard với nút copy
+        const keyboard = KeyboardBuilder.buildCopyMultipleWalletsKeyboard(
+          walletAddress,
+          '📋 Sao chép địa chỉ ví',
+          1,
+          false,
+        );
+
+        await this.sendMessageWithKeyboard(
+          chatId,
+          `💵 *${escapeMarkdownV2('Nạp tiền')} \\- ${escapeMarkdownV2(cryptoTicker)}*\n\n` +
+            `🔴 ${escapeMarkdownV2('Địa chỉ ví cần nạp')}:\n\`${escapeMarkdownV2(walletAddress)}\`\n\n` +
+            `❌ ${escapeMarkdownV2('Số tiền không hợp lệ. Vui lòng nhập số tiền lớn hơn 0.')}\n\n` +
+            `${escapeMarkdownV2('Ví dụ')}: ${escapeMarkdownV2('3000')}`,
+          keyboard,
+        );
+        // Khôi phục state để user có thể nhập lại
+        await this.cacheManager.set(
+          `transfi_custom_amount:${userId}`,
+          { cryptoTicker },
+          10 * 60 * 1000,
+        );
+        return;
+      }
+
+      // Lưu state mới với amount
+      await this.cacheManager.set(
+        `transfi_wallet:${userId}`,
+        { cryptoTicker, amount },
+        10 * 60 * 1000,
+      );
+
+      // Tạo keyboard với nút copy
+      const keyboard = KeyboardBuilder.buildCopyMultipleWalletsKeyboard(
+        walletAddress,
+        '📋 Sao chép địa chỉ ví',
+        1,
+        false,
+      );
+
+      await this.sendMessageWithKeyboard(
+        chatId,
+        `💵 *${escapeMarkdownV2('Nạp tiền')} \\- ${escapeMarkdownV2(cryptoTicker)}*\n\n` +
+          `🔴 ${escapeMarkdownV2('Địa chỉ ví cần nạp')}:\n\`${escapeMarkdownV2(walletAddress)}\`\n\n` +
+          `${escapeMarkdownV2('Số tiền')}: ${escapeMarkdownV2(String(amount))} ${escapeMarkdownV2('USDT')}\n\n` +
+          `${escapeMarkdownV2('Vui lòng nhập địa chỉ ví của bạn')}:`,
+        keyboard,
+      );
+    } catch (error) {
+      this.logger.error('Error in handleTransfiCustomAmountInput:', error);
+      await this.cacheManager.del(`transfi_custom_amount:${userId}`);
+      await this.sendMessage(chatId, getMessage(BotMessages.ERROR_GENERAL));
+    }
+  }
+
+  /**
+   * Xử lý khi user nhập sendersWalletAddress
+   */
+  private async handleTransfiWalletInput(
+    chatId: number,
+    userId: number,
+    input: string,
+    cryptoTicker: string,
+    amount: number,
+  ): Promise<void> {
+    try {
+      // Xóa cache
+      await this.cacheManager.del(`transfi_wallet:${userId}`);
+
+      const sendersWalletAddress = input.trim();
+
+      // Validate địa chỉ ví
+      // Ethereum/BSC: 0x + 40 hex characters = 42 chars
+      // Solana: Base58, thường 32-44 chars
+      // Bitcoin: thường 26-35 chars
+      // Chấp nhận địa chỉ có độ dài từ 26-50 ký tự hoặc bắt đầu với 0x và có 42 ký tự
+      const isValidAddress =
+        sendersWalletAddress &&
+        ((sendersWalletAddress.startsWith('0x') &&
+          sendersWalletAddress.length === 42) ||
+          (sendersWalletAddress.length >= 26 &&
+            sendersWalletAddress.length <= 50));
+
+      // Lấy walletAddress từ cache để hiển thị lại
+      const walletInfo = await this.cacheManager.get<{
+        walletAddress: string;
+        cryptoTicker: string;
+      }>(`transfi_wallet_info:${userId}`);
+
+      const walletAddress =
+        walletInfo?.walletAddress || 'Không tìm thấy địa chỉ ví';
+
+      if (!isValidAddress) {
+        // Tạo keyboard với nút copy
+        const keyboard = KeyboardBuilder.buildCopyMultipleWalletsKeyboard(
+          walletAddress,
+          '📋 Sao chép địa chỉ ví',
+          1,
+          false,
+        );
+
+        await this.sendMessageWithKeyboard(
+          chatId,
+          `💵 *${escapeMarkdownV2('Nạp tiền')} \\- ${escapeMarkdownV2(cryptoTicker)}*\n\n` +
+            `🔴 ${escapeMarkdownV2('Địa chỉ ví cần nạp')}:\n\`${escapeMarkdownV2(walletAddress)}\`\n\n` +
+            `${escapeMarkdownV2('Số tiền')}: ${escapeMarkdownV2(String(amount))} ${escapeMarkdownV2('USDT')}\n\n` +
+            `❌ ${escapeMarkdownV2('Địa chỉ ví của bạn không hợp lệ. Vui lòng nhập lại.')}\n\n` +
+            `${escapeMarkdownV2('Địa chỉ ví phải có độ dài hợp lệ (26-50 ký tự hoặc 0x + 40 ký tự hex).')}`,
+          keyboard,
+        );
+        // Khôi phục state để user có thể nhập lại
+        await this.cacheManager.set(
+          `transfi_wallet:${userId}`,
+          { cryptoTicker, amount },
+          10 * 60 * 1000,
+        );
+        return;
+      }
+
+      // Tạo prefund
+      const result =
+        await this.masterFundTransfiControllerService.handleCreatePrefund(
+          chatId,
+          userId,
+          cryptoTicker,
+          amount,
+          sendersWalletAddress,
+        );
+
+      if (result.success) {
+        await this.sendMessageWithKeyboard(
+          chatId,
+          result.message,
+          result.keyboard,
+        );
+      } else {
+        await this.sendMessage(chatId, result.message);
+      }
+    } catch (error) {
+      this.logger.error('Error in handleTransfiWalletInput:', error);
+      await this.cacheManager.del(`transfi_wallet:${userId}`);
+      await this.sendMessage(chatId, getMessage(BotMessages.ERROR_GENERAL));
+    }
+  }
+
+  /**
+   * Xử lý command /transfi_create_prefund
+   */
+  private async handleTransfiCreatePrefundCommand(
+    chatId: number,
+    userId: number,
+    commandText?: string,
+  ): Promise<void> {
+    try {
+      const user = await this.authService.findByTelegramId(userId);
+      if (!user) {
+        await this.sendMessage(
+          chatId,
+          getMessage(BotMessages.ERROR_USER_NOT_FOUND),
+        );
+        return;
+      }
+
+      // Parse command: /transficreateprefund <cryptoTicker> <amount> <địa chỉ ví của bạn>
+      const parts = commandText?.split(' ').filter((p) => p) || [];
+      if (parts.length < 4) {
+        await this.sendMessage(
+          chatId,
+          '❌ Format không đúng. Vui lòng sử dụng:\n' +
+            '/transficreateprefund <cryptoTicker> <số tiền> <địa chỉ ví của bạn>\n\n' +
+            'Ví dụ:\n' +
+            '/transficreateprefund USDTSOL 5000 0x5172f49ddfb289da1dfece36284635f8173dbb13',
+        );
+        return;
+      }
+
+      const cryptoTicker = parts[1];
+      const amount = parseFloat(parts[2]);
+      const sendersWalletAddress = parts[3];
+
+      if (isNaN(amount) || amount <= 0) {
+        await this.sendMessage(
+          chatId,
+          '❌ Số tiền không hợp lệ. Vui lòng nhập số tiền lớn hơn 0.',
+        );
+        return;
+      }
+
+      const result =
+        await this.masterFundTransfiControllerService.handleCreatePrefund(
+          chatId,
+          userId,
+          cryptoTicker,
+          amount,
+          sendersWalletAddress,
+        );
+
+      if (result.success) {
+        await this.sendMessageWithKeyboard(
+          chatId,
+          result.message,
+          result.keyboard,
+        );
+      } else {
+        await this.sendMessage(chatId, result.message);
+      }
+    } catch (error) {
+      this.logger.error('Error in handleTransfiCreatePrefundCommand:', error);
       await this.sendMessage(chatId, getMessage(BotMessages.ERROR_GENERAL));
     }
   }

@@ -137,13 +137,21 @@ export class MasterFundVinachainControllerService {
         };
       }
 
+      // Validate wallets array
+      if (!result.data.wallets || !Array.isArray(result.data.wallets)) {
+        return {
+          success: false,
+          message: 'Không tìm thấy danh sách ví',
+        };
+      }
+
       // Tìm wallet theo network
       const networkUpper = network.toUpperCase();
       const wallet = result.data.wallets.find(
-        (w) => w.network.toUpperCase() === networkUpper,
+        (w) => w?.network && w.network.toUpperCase() === networkUpper,
       );
 
-      if (!wallet) {
+      if (!wallet || !wallet.address) {
         return {
           success: false,
           message: `Không tìm thấy ví cho network ${network}`,

@@ -35,24 +35,79 @@ export class DiscordWebhookService {
         return;
       }
 
+      // Giới hạn độ dài title (Discord limit: 256)
+      const safeTitle = (title || 'Audit Log').slice(0, 256);
+      // Giới hạn độ dài description (Discord limit: 4096)
+      const safeDescription = (description || '').slice(0, 4096);
+
       const embed: any = {
-        title: title || 'Audit Log',
-        description: description || '',
+        title: safeTitle,
+        description: safeDescription,
         color: 0x5865f2, // blurple
         timestamp: new Date().toISOString(),
         footer: { text: 'Telegram Bot Monitoring System' },
       };
 
       if (extra && Object.keys(extra).length > 0) {
-        const json =
-          '```json\n' + JSON.stringify(extra, null, 2).slice(0, 3800) + '\n```';
-        embed.fields = [
-          {
-            name: 'Details',
-            value: json,
-            inline: false,
-          },
-        ];
+        try {
+          // Xử lý circular reference và các giá trị không thể serialize
+          const seen = new WeakSet();
+          const jsonString = JSON.stringify(
+            extra,
+            (key, value) => {
+              // Bỏ qua circular reference
+              if (typeof value === 'object' && value !== null) {
+                if (seen.has(value)) {
+                  return '[Circular]';
+                }
+                seen.add(value);
+              }
+              // Xử lý các giá trị không thể serialize
+              if (value === undefined) {
+                return '[undefined]';
+              }
+              if (typeof value === 'function') {
+                return '[Function]';
+              }
+              if (value instanceof Error) {
+                return {
+                  name: value.name,
+                  message: value.message,
+                  stack: value.stack,
+                };
+              }
+              return value;
+            },
+            2,
+          );
+
+          // Giới hạn độ dài field value (Discord limit: 1024)
+          // Trừ đi độ dài của code block markers: ```json\n và \n```
+          const maxFieldLength = 1010;
+          const json =
+            '```json\n' + jsonString.slice(0, maxFieldLength) + '\n```';
+
+          embed.fields = [
+            {
+              name: 'Details',
+              value: json,
+              inline: false,
+            },
+          ];
+        } catch (jsonError) {
+          // Nếu không thể stringify, gửi thông báo lỗi
+          embed.fields = [
+            {
+              name: 'Details',
+              value: '```\n[Error serializing data]\n```',
+              inline: false,
+            },
+          ];
+          this.logger.warn(
+            'Failed to serialize extra data for webhook:',
+            jsonError,
+          );
+        }
       }
 
       const payload = { embeds: [embed] };
@@ -62,8 +117,16 @@ export class DiscordWebhookService {
           headers: { 'Content-Type': 'application/json' },
         }),
       );
-    } catch (error) {
+    } catch (error: any) {
       this.logger.error('Failed to send audit webhook:', error);
+      // Log chi tiết lỗi để debug
+      if (error?.response) {
+        this.logger.error('Discord webhook error response:', {
+          status: error.response.status,
+          statusText: error.response.statusText,
+          data: error.response.data,
+        });
+      }
     }
   }
 

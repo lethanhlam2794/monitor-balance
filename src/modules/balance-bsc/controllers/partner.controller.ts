@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { KeyboardBuilder } from '@shared/keyboard-builder';
 import {
   PartnerService,
   CreatePartnerDto,
@@ -285,19 +286,7 @@ export class PartnerControllerService {
    * Tạo keyboard quản lý partners
    */
   private createPartnerManagementKeyboard() {
-    return {
-      inline_keyboard: [
-        [
-          { text: '➕ Thêm Partner', callback_data: 'admin_add_partner' },
-          { text: '✏️ Chỉnh sửa', callback_data: 'admin_edit_partner' },
-        ],
-        [
-          { text: '🗑️ Xóa Partner', callback_data: 'admin_delete_partner' },
-          { text: '🔄 Làm mới', callback_data: 'admin_refresh_partners' },
-        ],
-        [{ text: '🔙 Về Admin Panel', callback_data: 'admin_panel' }],
-      ],
-    };
+    return KeyboardBuilder.buildPartnerManagementKeyboard();
   }
 
   /**

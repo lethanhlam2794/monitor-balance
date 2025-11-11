@@ -54,11 +54,13 @@ export const COMMAND_DESCRIPTIONS: Record<BotCommands, string> = {
   [BotCommands.VIEW_BUYCARD]: 'Xem balance Buy Card Fund',
   [BotCommands.MONITOR_BUY_CARD]: 'Đặt lịch nhắc kiểm tra balance buy card',
   [BotCommands.OFF_MONITOR_BUY_CARD]: 'Tắt nhắc nhở kiểm tra balance buy card',
-  [BotCommands.MASTERFUND_VINACHAIN]: 'Xem thông tin Master Fund Vinachain',
+  [BotCommands.MASTERFUND_VINACHAIN]:
+    'Xem thông tin quỹ đối ứng quốc tế Vinachain',
   [BotCommands.MONITOR_MASTER_FUND]:
-    'Đặt lịch nhắc kiểm tra Master Fund (với menu)',
-  [BotCommands.OFF_MONITOR_MASTER_FUND]: 'Tắt nhắc nhở kiểm tra Master Fund',
-  [BotCommands.MASTERFUND_TRANSFI]: 'Xem thông tin Master Fund Transfi',
+    'Đặt lịch nhắc kiểm tra quỹ đối ứng quốc tế (với menu)',
+  [BotCommands.OFF_MONITOR_MASTER_FUND]:
+    'Tắt nhắc nhở kiểm tra quỹ đối ứng quốc tế',
+  [BotCommands.MASTERFUND_TRANSFI]: 'Xem thông tin quỹ đối ứng nội địa',
   [BotCommands.ADVANCED]: 'Tính năng nâng cao (đang phát triển)',
   [BotCommands.ADMIN]: 'Panel quản trị',
   [BotCommands.STATS]: 'Thống kê hệ thống',

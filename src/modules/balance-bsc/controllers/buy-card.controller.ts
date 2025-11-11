@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { BuyCardService } from '../services/buy-card.service';
 import { PartnerService } from '../services/partner.service';
 import { MessageBuilder, escapeMarkdownV2 } from '@shared/message_builder';
+import { KeyboardBuilder, Partner } from '@shared/keyboard-builder';
 import { getMessage, BotMessages } from '@shared/enums/bot-messages.enum';
 import { ethers } from 'ethers';
 import { ConfigService } from '@nestjs/config';
@@ -117,7 +118,9 @@ export class BuyCardControllerService {
       let keyboard;
       this.logger.log(`User role: ${userRole}`);
       if (userRole === 'USER' || userRole === 'ADVANCED_USER' || !userRole) {
-        keyboard = MessageBuilder.buildCopyWalletKeyboard(balanceInfo.address);
+        keyboard = KeyboardBuilder.buildCopyMultipleWalletsKeyboard(
+          balanceInfo.address,
+        );
       }
 
       return {
@@ -236,31 +239,12 @@ export class BuyCardControllerService {
    * Tạo keyboard chọn partner
    */
   private createPartnerSelectionKeyboard(partners: any[]): any {
-    const keyboard = {
-      inline_keyboard: [] as any[],
-    };
+    const partnerList: Partner[] = partners.map((p) => ({
+      name: p.name,
+      displayName: p.displayName,
+      walletAddress: p.walletAddress,
+    }));
 
-    // Tạo buttons cho mỗi partner (tối đa 2 partners per row)
-    for (let i = 0; i < partners.length; i += 2) {
-      const row: any[] = [];
-
-      // Partner đầu tiên trong row
-      row.push({
-        text: ` ${partners[i].displayName}`,
-        callback_data: `view_partner_${partners[i].name}`,
-      });
-
-      // Partner thứ hai trong row (nếu có)
-      if (i + 1 < partners.length) {
-        row.push({
-          text: ` ${partners[i + 1].displayName}`,
-          callback_data: `view_partner_${partners[i + 1].name}`,
-        });
-      }
-
-      keyboard.inline_keyboard.push(row);
-    }
-
-    return keyboard;
+    return KeyboardBuilder.buildPartnerViewKeyboard(partnerList);
   }
 }

@@ -105,9 +105,11 @@ export class MasterFundVinachainService {
       }
 
       const fundInfo = data.data;
-      const balance = fundInfo.balance;
-      const currency = fundInfo.currency;
-      const wallets = fundInfo.walletAddress;
+      const balance = fundInfo?.balance ?? 0;
+      const currency = fundInfo?.currency || 'USDT';
+      const wallets = Array.isArray(fundInfo?.walletAddress)
+        ? fundInfo.walletAddress
+        : [];
 
       return {
         success: true,
@@ -145,15 +147,23 @@ export class MasterFundVinachainService {
    * Tạo message đơn giản chỉ hiển thị balance và currency (cho Admin)
    */
   buildSimpleMasterFundMessage(balance: number, currency: string): string {
-    const header = escapeMarkdownV2('Master Fund Balance');
-    const currencyLabel = escapeMarkdownV2('Currency:');
-    const balanceLabel = escapeMarkdownV2('Balance:');
-    const lastUpdate = escapeMarkdownV2('Last Updated:');
+    const header = escapeMarkdownV2('Số dư quỹ đối ứng quốc tế');
+    const currencyLabel = escapeMarkdownV2('Đồng tiền:');
+    const balanceLabel = escapeMarkdownV2('Số dư:');
+    const lastUpdate = escapeMarkdownV2('Cập nhật lần cuối:');
+
+    // Validate và format các giá trị
+    const safeCurrency = currency || 'USDT';
+    const safeBalance = balance ?? 0;
+    const formattedBalance = safeBalance.toLocaleString('en-US', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
 
     return (
       `${header}\n\n` +
-      `*${currencyLabel}* ${escapeMarkdownV2(currency)}\n` +
-      `*${balanceLabel}* ${escapeMarkdownV2(balance.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }))} ${escapeMarkdownV2(currency)}\n\n` +
+      `*${currencyLabel}* ${escapeMarkdownV2(safeCurrency)}\n` +
+      `*${balanceLabel}* ${escapeMarkdownV2(formattedBalance)} ${escapeMarkdownV2(safeCurrency)}\n\n` +
       `_${lastUpdate} ${escapeMarkdownV2(new Date().toLocaleString('vi-VN'))}_`
     );
   }
@@ -168,22 +178,33 @@ export class MasterFundVinachainService {
     isAuthorized: boolean = false,
     userRole?: string,
   ): string {
-    const header = escapeMarkdownV2('Master Fund Balance');
-    const currencyLabel = escapeMarkdownV2('Currency:');
-    const balanceLabel = escapeMarkdownV2('Balance:');
-    const walletLabel = escapeMarkdownV2('Wallet Addresses:');
-    const partnerWalletLabel = escapeMarkdownV2('Master Fund Deposit Wallet:');
-    const lastUpdate = escapeMarkdownV2('Last Updated:');
+    const header = escapeMarkdownV2('Số dư quỹ đối ứng quốc tế');
+    const currencyLabel = escapeMarkdownV2('Đồng tiền:');
+    const balanceLabel = escapeMarkdownV2('Số dư:');
+    const walletLabel = escapeMarkdownV2('Địa chỉ ví:');
+    const partnerWalletLabel = escapeMarkdownV2(
+      'Địa chỉ ví quỹ đối ứng quốc tế:',
+    );
+    const lastUpdate = escapeMarkdownV2('Cập nhật lần cuối:');
+
+    // Validate và format các giá trị
+    const safeCurrency = currency || 'USDT';
+    const safeBalance = balance ?? 0;
+    const formattedBalance = safeBalance.toLocaleString('en-US', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
 
     let resultText =
       `${header}\n\n` +
-      `*${currencyLabel}* ${escapeMarkdownV2(currency)}\n` +
-      `*${balanceLabel}* ${escapeMarkdownV2(balance.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }))} ${escapeMarkdownV2(currency)}\n\n`;
+      `*${currencyLabel}* ${escapeMarkdownV2(safeCurrency)}\n` +
+      `*${balanceLabel}* ${escapeMarkdownV2(formattedBalance)} ${escapeMarkdownV2(safeCurrency)}\n\n`;
 
     // Hiển thị wallet addresses dựa trên role
     if (userRole === 'ADMIN' || userRole === 'DEV') {
       // Admin và Dev: hiển thị tất cả wallets + partner wallet
-      const walletList = wallets
+      const walletList = (wallets || [])
+        .filter((wallet) => wallet?.network && wallet?.address)
         .map((wallet, index) => {
           return `${index + 1}\\. ${escapeMarkdownV2(wallet.network)}: 🔴 \`${escapeMarkdownV2(wallet.address)}\``;
         })
@@ -191,10 +212,16 @@ export class MasterFundVinachainService {
       resultText += `*${walletLabel}*\n${walletList}\n\n`;
 
       // Thêm partner wallet
-      resultText += `*${escapeMarkdownV2('Partner Deposit Wallet')}* 🔴 \`${this.getPartnerWalletAddress()}\`\n\n`;
+      const partnerWallet = this.getPartnerWalletAddress();
+      if (partnerWallet) {
+        resultText += `*${escapeMarkdownV2('Partner Deposit Wallet')}* 🔴 \`${escapeMarkdownV2(partnerWallet)}\`\n\n`;
+      }
     } else {
       // User và Advanced User: chỉ hiển thị partner wallet
-      resultText += `*${partnerWalletLabel}* 🔴 \`${this.getPartnerWalletAddress()}\`\n\n`;
+      const partnerWallet = this.getPartnerWalletAddress();
+      if (partnerWallet) {
+        resultText += `*${partnerWalletLabel}* 🔴 \`${escapeMarkdownV2(partnerWallet)}\`\n\n`;
+      }
     }
 
     resultText += `_${lastUpdate} ${escapeMarkdownV2(new Date().toLocaleString('vi-VN'))}_`;

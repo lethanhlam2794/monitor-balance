@@ -25,7 +25,7 @@ import {
   BotMessages,
   getRegularMessageResponse,
 } from '@shared/enums/bot-messages.enum';
-import { ERR_CODE } from '@shared/constants';
+import { ERR_CODE, TRANSFI_SENDERS_WALLET_ADDRESS } from '@shared/constants';
 import { UserRole, ROLE_DESCRIPTIONS } from '../auth/enums/user-role.enum';
 import { DiscordWebhookService } from '@shared/services/discord-webhook.service';
 
@@ -2156,7 +2156,7 @@ Chọn partner từ danh sách bên dưới:`;
   ): Promise<void> {
     try {
       // Địa chỉ ví mặc định
-      const sendersWalletAddress = '0x9416311a69918d615e583dd13a9c3390e1e3d2a9';
+      const sendersWalletAddress = TRANSFI_SENDERS_WALLET_ADDRESS;
 
       // Tạo prefund trực tiếp với giá trị mặc định
       const result =
@@ -2280,7 +2280,7 @@ Chọn partner từ danh sách bên dưới:`;
       }
 
       // Địa chỉ ví mặc định
-      const sendersWalletAddress = '0x9416311a69918d615e583dd13a9c3390e1e3d2a9';
+      const sendersWalletAddress = TRANSFI_SENDERS_WALLET_ADDRESS;
 
       // Tạo prefund trực tiếp với giá trị mặc định
       const result =
@@ -2441,7 +2441,7 @@ Chọn partner từ danh sách bên dưới:`;
       }
 
       // Địa chỉ ví mặc định
-      const sendersWalletAddress = '0x9416311a69918d615e583dd13a9c3390e1e3d2a9';
+      const sendersWalletAddress = TRANSFI_SENDERS_WALLET_ADDRESS;
 
       const result =
         await this.masterFundTransfiControllerService.handleCreatePrefund(

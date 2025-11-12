@@ -2155,38 +2155,28 @@ Chọn partner từ danh sách bên dưới:`;
     amount: number,
   ): Promise<void> {
     try {
-      // Lấy walletAddress từ cache
-      const walletInfo = await this.cacheManager.get<{
-        walletAddress: string;
-        cryptoTicker: string;
-      }>(`transfi_wallet_info:${userId}`);
+      // Địa chỉ ví mặc định
+      const sendersWalletAddress = '0x9416311a69918d615e583dd13a9c3390e1e3d2a9';
 
-      const walletAddress =
-        walletInfo?.walletAddress || 'Không tìm thấy địa chỉ ví';
+      // Tạo prefund trực tiếp với giá trị mặc định
+      const result =
+        await this.masterFundTransfiControllerService.handleCreatePrefund(
+          chatId,
+          userId,
+          cryptoTicker,
+          amount,
+          sendersWalletAddress,
+        );
 
-      // Lưu state vào cache
-      await this.cacheManager.set(
-        `transfi_wallet:${userId}`,
-        { cryptoTicker, amount },
-        10 * 60 * 1000, // TTL 10 phút
-      );
-
-      // Tạo keyboard với nút copy
-      const keyboard = KeyboardBuilder.buildCopyMultipleWalletsKeyboard(
-        walletAddress,
-        '📋 Sao chép địa chỉ ví',
-        1,
-        false,
-      );
-
-      await this.sendMessageWithKeyboard(
-        chatId,
-        `💵 *${escapeMarkdownV2('Nạp tiền')} \\- ${escapeMarkdownV2(cryptoTicker)}*\n\n` +
-          `🔴 ${escapeMarkdownV2('Địa chỉ ví cần nạp')}:\n\`${escapeMarkdownV2(walletAddress)}\`\n\n` +
-          `${escapeMarkdownV2('Số tiền')}: ${escapeMarkdownV2(String(amount))} ${escapeMarkdownV2('USDT')}\n\n` +
-          `${escapeMarkdownV2('Vui lòng nhập địa chỉ ví gửi tiền của bạn')}:`,
-        keyboard,
-      );
+      if (result.success) {
+        await this.sendMessageWithKeyboard(
+          chatId,
+          result.message,
+          result.keyboard,
+        );
+      } else {
+        await this.sendMessage(chatId, result.message);
+      }
     } catch (error) {
       this.logger.error('Error in handleTransfiAmountSelection:', error);
       await this.sendMessage(chatId, getMessage(BotMessages.ERROR_GENERAL));
@@ -2254,16 +2244,16 @@ Chọn partner từ danh sách bên dưới:`;
 
       const amount = parseFloat(input.trim());
 
-      // Lấy walletAddress từ cache
-      const walletInfo = await this.cacheManager.get<{
-        walletAddress: string;
-        cryptoTicker: string;
-      }>(`transfi_wallet_info:${userId}`);
-
-      const walletAddress =
-        walletInfo?.walletAddress || 'Không tìm thấy địa chỉ ví';
-
       if (isNaN(amount) || amount <= 0) {
+        // Lấy walletAddress từ cache để hiển thị lại
+        const walletInfo = await this.cacheManager.get<{
+          walletAddress: string;
+          cryptoTicker: string;
+        }>(`transfi_wallet_info:${userId}`);
+
+        const walletAddress =
+          walletInfo?.walletAddress || 'Không tìm thấy địa chỉ ví';
+
         // Tạo keyboard với nút copy
         const keyboard = KeyboardBuilder.buildCopyMultipleWalletsKeyboard(
           walletAddress,
@@ -2289,29 +2279,28 @@ Chọn partner từ danh sách bên dưới:`;
         return;
       }
 
-      // Lưu state mới với amount
-      await this.cacheManager.set(
-        `transfi_wallet:${userId}`,
-        { cryptoTicker, amount },
-        10 * 60 * 1000,
-      );
+      // Địa chỉ ví mặc định
+      const sendersWalletAddress = '0x9416311a69918d615e583dd13a9c3390e1e3d2a9';
 
-      // Tạo keyboard với nút copy
-      const keyboard = KeyboardBuilder.buildCopyMultipleWalletsKeyboard(
-        walletAddress,
-        '📋 Sao chép địa chỉ ví',
-        1,
-        false,
-      );
+      // Tạo prefund trực tiếp với giá trị mặc định
+      const result =
+        await this.masterFundTransfiControllerService.handleCreatePrefund(
+          chatId,
+          userId,
+          cryptoTicker,
+          amount,
+          sendersWalletAddress,
+        );
 
-      await this.sendMessageWithKeyboard(
-        chatId,
-        `💵 *${escapeMarkdownV2('Nạp tiền')} \\- ${escapeMarkdownV2(cryptoTicker)}*\n\n` +
-          `🔴 ${escapeMarkdownV2('Địa chỉ ví cần nạp')}:\n\`${escapeMarkdownV2(walletAddress)}\`\n\n` +
-          `${escapeMarkdownV2('Số tiền')}: ${escapeMarkdownV2(String(amount))} ${escapeMarkdownV2('USDT')}\n\n` +
-          `${escapeMarkdownV2('Vui lòng nhập địa chỉ ví của bạn')}:`,
-        keyboard,
-      );
+      if (result.success) {
+        await this.sendMessageWithKeyboard(
+          chatId,
+          result.message,
+          result.keyboard,
+        );
+      } else {
+        await this.sendMessage(chatId, result.message);
+      }
     } catch (error) {
       this.logger.error('Error in handleTransfiCustomAmountInput:', error);
       await this.cacheManager.del(`transfi_custom_amount:${userId}`);
@@ -2427,22 +2416,21 @@ Chọn partner từ danh sách bên dưới:`;
         return;
       }
 
-      // Parse command: /transficreateprefund <cryptoTicker> <amount> <địa chỉ ví của bạn>
+      // Parse command: /transficreateprefund <cryptoTicker> <amount>
       const parts = commandText?.split(' ').filter((p) => p) || [];
-      if (parts.length < 4) {
+      if (parts.length < 3) {
         await this.sendMessage(
           chatId,
           '❌ Format không đúng. Vui lòng sử dụng:\n' +
-            '/transficreateprefund <cryptoTicker> <số tiền> <địa chỉ ví của bạn>\n\n' +
+            '/transficreateprefund <cryptoTicker> <số tiền>\n\n' +
             'Ví dụ:\n' +
-            '/transficreateprefund USDTSOL 5000 0x5172f49ddfb289da1dfece36284635f8173dbb13',
+            '/transficreateprefund USDTSOL 5000',
         );
         return;
       }
 
       const cryptoTicker = parts[1];
       const amount = parseFloat(parts[2]);
-      const sendersWalletAddress = parts[3];
 
       if (isNaN(amount) || amount <= 0) {
         await this.sendMessage(
@@ -2451,6 +2439,9 @@ Chọn partner từ danh sách bên dưới:`;
         );
         return;
       }
+
+      // Địa chỉ ví mặc định
+      const sendersWalletAddress = '0x9416311a69918d615e583dd13a9c3390e1e3d2a9';
 
       const result =
         await this.masterFundTransfiControllerService.handleCreatePrefund(

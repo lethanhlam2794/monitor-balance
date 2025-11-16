@@ -276,79 +276,80 @@ export class BotService {
     if (!userId) return;
 
     switch (command) {
-      case BotCommands.START:
+      case BotCommands.START.toLowerCase():
         await this.handleStartCommand(chatId, userId);
         break;
 
-      case BotCommands.HELP:
+      case BotCommands.HELP.toLowerCase():
+      case '/help':
         await this.handleHelpCommand(chatId, userId);
         break;
 
-      case BotCommands.PROFILE:
+      case BotCommands.PROFILE.toLowerCase():
         await this.handleProfileCommand(chatId, userId);
         break;
 
-      case BotCommands.ADMIN:
+      case BotCommands.ADMIN.toLowerCase():
         await this.handleAdminCommand(chatId, userId);
         break;
 
-      case BotCommands.STATS:
+      case BotCommands.STATS.toLowerCase():
         await this.handleStatsCommand(chatId, userId);
         break;
 
-      case BotCommands.VIEW_BUYCARD:
+      case BotCommands.VIEW_BUYCARD.toLowerCase():
         await this.handleViewBuyCardCommand(chatId, userId);
         break;
 
-      case BotCommands.MONITOR_BUY_CARD:
+      case BotCommands.MONITOR_BUY_CARD.toLowerCase():
         await this.handleMonitorBuyCardCommand(chatId, userId, msg.text);
         break;
 
-      case BotCommands.MASTERFUND_VINACHAIN:
+      case BotCommands.MASTERFUND_VINACHAIN.toLowerCase():
         await this.handleMasterFundVinachainCommand(chatId, userId, msg.text);
         break;
 
-      case BotCommands.MASTERFUND_TRANSFI:
+      case BotCommands.MASTERFUND_TRANSFI.toLowerCase():
         await this.handleMasterFundTransfiCommand(chatId, userId);
         break;
 
-      case BotCommands.MONITOR_MASTER_FUND:
+      case BotCommands.MONITOR_MASTER_FUND.toLowerCase():
         await this.handleMonitorMasterFundCommand(chatId, userId, msg.text);
         break;
 
-      case BotCommands.OFF_MONITOR_BUY_CARD:
+      case BotCommands.OFF_MONITOR_BUY_CARD.toLowerCase():
         await this.handleOffMonitorBuyCardCommand(chatId, userId);
         break;
 
-      case BotCommands.OFF_MONITOR_MASTER_FUND:
+      case BotCommands.OFF_MONITOR_MASTER_FUND.toLowerCase():
         await this.handleOffMonitorMasterFundCommand(chatId, userId);
         break;
 
-      case BotCommands.SPAM:
+      case BotCommands.SPAM.toLowerCase():
         await this.handleSpamCommand(chatId, userId, msg.text);
         break;
 
-      case BotCommands.PARTNERS:
+      case BotCommands.PARTNERS.toLowerCase():
         await this.handlePartnersCommand(chatId, userId);
         break;
 
-      case BotCommands.ADD_PARTNER:
+      case BotCommands.ADD_PARTNER.toLowerCase():
         await this.handleAddPartnerCommand(chatId, userId, msg.text);
         break;
 
-      case BotCommands.EDIT_PARTNER:
+      case BotCommands.EDIT_PARTNER.toLowerCase():
         await this.handleEditPartnerCommand(chatId, userId, msg.text);
         break;
 
-      case BotCommands.DELETE_PARTNER:
+      case BotCommands.DELETE_PARTNER.toLowerCase():
         await this.handleDeletePartnerCommand(chatId, userId, msg.text);
         break;
 
-      case BotCommands.CLEAR_CACHE:
+      case BotCommands.CLEAR_CACHE.toLowerCase():
         await this.handleClearCacheCommand(chatId, userId, msg.text);
         break;
 
-      case BotCommands.API_STATUS:
+      case BotCommands.API_STATUS.toLowerCase():
         await this.handleApiStatusCommand(chatId, userId);
         break;
 
@@ -634,20 +635,6 @@ Bot sẽ gửi thông báo khi số dư của đối tác xuống dưới ngư�
     userId: number,
   ): Promise<void> {
     try {
-      // Kiểm tra quyền admin
-      const hasPermission = await this.authService.hasPermission(
-        userId,
-        UserRole.ADMIN,
-      );
-
-      if (!hasPermission) {
-        await this.sendMessage(
-          chatId,
-          getMessage(BotMessages.ERROR_NO_PERMISSION),
-        );
-        return;
-      }
-
       const user = await this.authService.findByTelegramId(userId);
       if (!user) {
         await this.sendMessage(
@@ -2022,6 +2009,20 @@ Chọn partner từ danh sách bên dưới:`;
     userId: number,
   ): Promise<void> {
     try {
+      // Kiểm tra quyền admin - chỉ admin mới được nạp tiền
+      const hasPermission = await this.authService.hasPermission(
+        userId,
+        UserRole.ADMIN,
+      );
+
+      if (!hasPermission) {
+        await this.sendMessage(
+          chatId,
+          getMessage(BotMessages.ERROR_NO_PERMISSION),
+        );
+        return;
+      }
+
       const user = await this.authService.findByTelegramId(userId);
       if (!user) {
         await this.sendMessage(
@@ -2060,6 +2061,20 @@ Chọn partner từ danh sách bên dưới:`;
     symbol: string,
   ): Promise<void> {
     try {
+      // Kiểm tra quyền admin - chỉ admin mới được nạp tiền
+      const hasPermission = await this.authService.hasPermission(
+        userId,
+        UserRole.ADMIN,
+      );
+
+      if (!hasPermission) {
+        await this.sendMessage(
+          chatId,
+          getMessage(BotMessages.ERROR_NO_PERMISSION),
+        );
+        return;
+      }
+
       const user = await this.authService.findByTelegramId(userId);
       if (!user) {
         await this.sendMessage(
@@ -2101,6 +2116,20 @@ Chọn partner từ danh sách bên dưới:`;
     network: string,
   ): Promise<void> {
     try {
+      // Kiểm tra quyền admin - chỉ admin mới được nạp tiền
+      const hasPermission = await this.authService.hasPermission(
+        userId,
+        UserRole.ADMIN,
+      );
+
+      if (!hasPermission) {
+        await this.sendMessage(
+          chatId,
+          getMessage(BotMessages.ERROR_NO_PERMISSION),
+        );
+        return;
+      }
+
       const user = await this.authService.findByTelegramId(userId);
       if (!user) {
         await this.sendMessage(
@@ -2155,6 +2184,20 @@ Chọn partner từ danh sách bên dưới:`;
     amount: number,
   ): Promise<void> {
     try {
+      // Kiểm tra quyền admin - chỉ admin mới được nạp tiền
+      const hasPermission = await this.authService.hasPermission(
+        userId,
+        UserRole.ADMIN,
+      );
+
+      if (!hasPermission) {
+        await this.sendMessage(
+          chatId,
+          getMessage(BotMessages.ERROR_NO_PERMISSION),
+        );
+        return;
+      }
+
       // Địa chỉ ví mặc định
       const sendersWalletAddress = TRANSFI_SENDERS_WALLET_ADDRESS;
 
@@ -2192,6 +2235,20 @@ Chọn partner từ danh sách bên dưới:`;
     cryptoTicker: string,
   ): Promise<void> {
     try {
+      // Kiểm tra quyền admin - chỉ admin mới được nạp tiền
+      const hasPermission = await this.authService.hasPermission(
+        userId,
+        UserRole.ADMIN,
+      );
+
+      if (!hasPermission) {
+        await this.sendMessage(
+          chatId,
+          getMessage(BotMessages.ERROR_NO_PERMISSION),
+        );
+        return;
+      }
+
       // Lấy walletAddress từ cache
       const walletInfo = await this.cacheManager.get<{
         walletAddress: string;
@@ -2239,6 +2296,20 @@ Chọn partner từ danh sách bên dưới:`;
     cryptoTicker: string,
   ): Promise<void> {
     try {
+      // Kiểm tra quyền admin - chỉ admin mới được nạp tiền
+      const hasPermission = await this.authService.hasPermission(
+        userId,
+        UserRole.ADMIN,
+      );
+
+      if (!hasPermission) {
+        await this.sendMessage(
+          chatId,
+          getMessage(BotMessages.ERROR_NO_PERMISSION),
+        );
+        return;
+      }
+
       // Xóa cache
       await this.cacheManager.del(`transfi_custom_amount:${userId}`);
 

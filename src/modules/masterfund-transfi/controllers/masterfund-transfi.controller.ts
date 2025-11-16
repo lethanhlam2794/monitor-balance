@@ -6,6 +6,7 @@ import {
 } from '../services/masterfund-transfi.service';
 import { DiscordWebhookService } from '@shared/services/discord-webhook.service';
 import { AuthService } from '../../auth/auth.service';
+import { UserRole } from '../../auth/enums/user-role.enum';
 import { escapeMarkdownV2 } from '@shared/message_builder';
 
 interface TransfiResponse {
@@ -34,7 +35,12 @@ export class MasterFundTransfiControllerService {
     userId: number,
   ): Promise<TransfiResponse> {
     try {
-      const keyboard = this.createFunctionSelectionKeyboard();
+      // Lấy user role để kiểm tra quyền
+      const user = await this.authService.findByTelegramId(userId);
+      const userRole = user?.role;
+      const isAdmin = userRole === UserRole.ADMIN || userRole === UserRole.DEV;
+
+      const keyboard = this.createFunctionSelectionKeyboard(isAdmin);
       const message =
         '💰 *Quỹ đối ứng nội địa*\n\nChọn chức năng bạn muốn sử dụng:';
 
@@ -118,22 +124,28 @@ export class MasterFundTransfiControllerService {
   /**
    * Tạo keyboard chọn chức năng
    */
-  private createFunctionSelectionKeyboard(): any {
-    return {
-      inline_keyboard: [
-        [
-          {
-            text: '💰 Xem số tiền',
-            callback_data: 'transfi_view_balance',
-          },
-        ],
-        [
-          {
-            text: '💵 Nạp',
-            callback_data: 'transfi_topup',
-          },
-        ],
+  private createFunctionSelectionKeyboard(isAdmin: boolean = false): any {
+    const keyboard: any[] = [
+      [
+        {
+          text: '💰 Xem số tiền',
+          callback_data: 'transfi_view_balance',
+        },
       ],
+    ];
+
+    // Chỉ admin mới thấy nút "Nạp"
+    if (isAdmin) {
+      keyboard.push([
+        {
+          text: '💵 Nạp',
+          callback_data: 'transfi_topup',
+        },
+      ]);
+    }
+
+    return {
+      inline_keyboard: keyboard,
     };
   }
 

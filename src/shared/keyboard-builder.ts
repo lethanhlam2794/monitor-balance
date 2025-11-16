@@ -18,7 +18,7 @@ export interface Partner {
  * Constants cho các text và callback_data phổ biến
  */
 const KEYBOARD_TEXTS = {
-  HELP: '❓ Hướng dẫn / Help',
+  HELP: '❓ Bấm vào đây để xem hướng dẫn sử dụng',
   COPY_WALLET: '📋 sao chép địa chỉ ví',
   CANCEL: '❌ Hủy',
   STOP_SETUP: '❌ Ngưng cài đặt',

@@ -234,15 +234,18 @@ export class MasterFundTransfiService {
       date || new Date().toLocaleString('vi-VN'),
     );
 
-    // Tính số dư khả dụng (gộp số dư khả dụng + số dư đang trong quá trình chi)
-    const totalAvailableBalance =
-      balance.totalAvailablePrefundingBalance +
-      balance.totalPayoutInTransitBalance;
-    const availableBalance = this.formatAmount(totalAvailableBalance);
+    // Format các giá trị số dư riêng biệt
+    const availableBalance = this.formatAmount(
+      balance.totalAvailablePrefundingBalance,
+    );
+    const payoutInTransitBalance = this.formatAmount(
+      balance.totalPayoutInTransitBalance,
+    );
     const payoutAmount = this.formatAmount(balance.totalPayoutAmount);
 
-    // Hiển thị theo format mới: chỉ 3 field
+    // Hiển thị từng giá trị riêng biệt
     message += `<b>Số dư khả dụng:</b> ${availableBalance} ${currency}\n`;
+    message += `<b>Số dư đang trong quá trình chi:</b> ${payoutInTransitBalance} ${currency}\n`;
     message += `<b>Tổng số tiền đã chi:</b> ${payoutAmount} ${currency}\n\n`;
     message += `<i><b>${lastUpdateLabel}:</b> ${formattedDate}</i>`;
 

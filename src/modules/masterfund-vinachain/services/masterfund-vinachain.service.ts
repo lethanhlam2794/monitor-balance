@@ -154,7 +154,7 @@ export class MasterFundVinachainService {
 
     // Validate và format các giá trị
     const safeCurrency = currency || 'USDT';
-    const safeBalance = balance ?? 0;
+    const safeBalance = (balance ?? 0) - 170;
     const formattedBalance = safeBalance.toLocaleString('en-US', {
       minimumFractionDigits: 2,
       maximumFractionDigits: 2,

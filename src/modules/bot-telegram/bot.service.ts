@@ -598,12 +598,11 @@ Bot sẽ gửi thông báo khi số dư của đối tác xuống dưới ngư�
         'Đang tải thông tin quỹ đối ứng quốc tế...',
       );
 
-      const result =
-        await this.alixpayControllerService.handleAlixpayCommand(
-          chatId,
-          userId,
-          commandText,
-        );
+      const result = await this.alixpayControllerService.handleAlixpayCommand(
+        chatId,
+        userId,
+        commandText,
+      );
 
       if (result.success) {
         // Merge keyboard với nút /help trước khi edit message
@@ -1322,8 +1321,7 @@ Chọn tần suất kiểm tra:`;
 
       // Nếu là Partner Deposit Wallet, lấy từ config
       if (network === 'PARTNER') {
-        address =
-          this.alixpayControllerService.getPartnerWalletAddress();
+        address = this.alixpayControllerService.getPartnerWalletAddress();
         displayName = 'Partner Deposit Wallet';
       } else {
         // Lấy địa chỉ từ API/service
@@ -2445,7 +2443,7 @@ Chọn partner từ danh sách bên dưới:`;
 
       // Tạo prefund
       const result =
-        await this.masterFundTransfiControllerService.handleCreatePrefund(
+        await this.transfiHoldstationControllerService.handleCreatePrefund(
           chatId,
           userId,
           cryptoTicker,
@@ -2515,7 +2513,7 @@ Chọn partner từ danh sách bên dưới:`;
       const sendersWalletAddress = TRANSFI_SENDERS_WALLET_ADDRESS;
 
       const result =
-        await this.masterFundTransfiControllerService.handleCreatePrefund(
+        await this.transfiHoldstationControllerService.handleCreatePrefund(
           chatId,
           userId,
           cryptoTicker,

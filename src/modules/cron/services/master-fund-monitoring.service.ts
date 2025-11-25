@@ -119,8 +119,7 @@ export class MasterFundMonitoringService {
         this.logger.debug(
           `Cache miss for Master Fund data, fetching from API for user ${telegramId}`,
         );
-        const result =
-          await this.masterFundVinachainService.getMasterFundInfo();
+        const result = await this.alixpayService.getMasterFundInfo();
 
         if (result.success && result.data) {
           masterFundData = result.data;

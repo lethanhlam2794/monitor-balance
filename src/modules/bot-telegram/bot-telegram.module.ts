@@ -13,8 +13,8 @@ import { DiscordWebhookService } from '@shared/services/discord-webhook.service'
 // Import modules
 import { AuthModule } from '../auth/auth.module';
 import { BalanceBscModule } from '../balance-bsc/balance-bsc.module';
-import { MasterFundVinachainModule } from '../masterfund-vinachain/masterfund-vinachain.module';
-import { MasterFundTransfiModule } from '../masterfund-transfi/masterfund-transfi.module';
+import { AlixpayModule } from '../alixpay/alixpay.module';
+import { TransfiHoldstationModule } from '../transfi-holdstation/transfi-holdstation.module';
 import { CronModule } from '../cron/cron.module';
 
 /**
@@ -27,10 +27,10 @@ import { CronModule } from '../cron/cron.module';
     AuthModule,
     // Import BalanceBscModule để sử dụng các services liên quan đến balance BSC
     BalanceBscModule,
-    // Import MasterFundVinachainModule để sử dụng MasterFundVinachainControllerService
-    MasterFundVinachainModule,
-    // Import MasterFundTransfiModule để sử dụng MasterFundTransfiControllerService
-    MasterFundTransfiModule,
+    // Import AlixpayModule để sử dụng AlixpayControllerService
+    AlixpayModule,
+    // Import TransfiHoldstationModule để sử dụng TransfiHoldstationControllerService
+    TransfiHoldstationModule,
     // Import CronModule để sử dụng MasterFundMonitoringService
     forwardRef(() => CronModule),
     // HttpModule cho DiscordWebhookService

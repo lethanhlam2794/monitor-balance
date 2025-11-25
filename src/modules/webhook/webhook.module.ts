@@ -10,7 +10,7 @@ import {
   WebhookEventSchema,
 } from './schemas/webhook-event.schema';
 import { DiscordWebhookService } from '@shared/services/discord-webhook.service';
-import { MasterFundTransfiModule } from '../masterfund-transfi/masterfund-transfi.module';
+import { TransfiHoldstationModule } from '../transfi-holdstation/transfi-holdstation.module';
 import { BotTelegramModule } from '../bot-telegram/bot-telegram.module';
 import { AuthModule } from '../auth/auth.module';
 
@@ -25,7 +25,7 @@ import { AuthModule } from '../auth/auth.module';
     ]),
     HttpModule,
     CacheModule.register(),
-    MasterFundTransfiModule,
+    TransfiHoldstationModule,
     forwardRef(() => BotTelegramModule),
     AuthModule,
   ],

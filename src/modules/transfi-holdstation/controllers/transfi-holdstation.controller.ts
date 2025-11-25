@@ -1,9 +1,9 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { BotMessages, getMessage } from '@shared/enums/bot-messages.enum';
 import {
-  MasterFundTransfiService,
+  TransfiHoldstationService,
   TransfiToken,
-} from '../services/masterfund-transfi.service';
+} from '../services/transfi-holdstation.service';
 import { DiscordWebhookService } from '@shared/services/discord-webhook.service';
 import { AuthService } from '../../auth/auth.service';
 import { UserRole } from '../../auth/enums/user-role.enum';
@@ -18,11 +18,11 @@ interface TransfiResponse {
 }
 
 @Injectable()
-export class MasterFundTransfiControllerService {
-  private readonly logger = new Logger(MasterFundTransfiControllerService.name);
+export class TransfiHoldstationControllerService {
+  private readonly logger = new Logger(TransfiHoldstationControllerService.name);
 
   constructor(
-    private transfiService: MasterFundTransfiService,
+    private transfiService: TransfiHoldstationService,
     private discordWebhook: DiscordWebhookService,
     private authService: AuthService,
   ) {}
@@ -30,7 +30,7 @@ export class MasterFundTransfiControllerService {
   /**
    * Xử lý command chính - hiển thị keyboard chọn chức năng
    */
-  async handleMasterFundTransfiCommand(
+  async handleTransfiHoldstationCommand(
     chatId: number,
     userId: number,
   ): Promise<TransfiResponse> {
@@ -50,7 +50,7 @@ export class MasterFundTransfiControllerService {
         keyboard,
       };
     } catch (error) {
-      this.logger.error('Error in handleMasterFundTransfiCommand:', error);
+      this.logger.error('Error in handleTransfiHoldstationCommand:', error);
       return {
         success: false,
         message: getMessage(BotMessages.ERROR_GENERAL),

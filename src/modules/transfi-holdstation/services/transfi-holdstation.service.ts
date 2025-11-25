@@ -53,8 +53,8 @@ export interface TransfiCreatePrefundResponse {
 }
 
 @Injectable()
-export class MasterFundTransfiService {
-  private readonly logger = new Logger(MasterFundTransfiService.name);
+export class TransfiHoldstationService {
+  private readonly logger = new Logger(TransfiHoldstationService.name);
   private readonly apiUrl = 'https://api.transfi.com/v2/balance';
   private readonly baseApiUrl: string;
   private readonly username: string;

@@ -7,9 +7,9 @@ import { WebhookEvent } from './schemas/webhook-event.schema';
 import { WebhookEventDto } from './dto/webhook-event.dto';
 import { DiscordWebhookService } from '@shared/services/discord-webhook.service';
 import {
-  MasterFundTransfiService,
+  TransfiHoldstationService,
   TransfiBalanceItem,
-} from '../masterfund-transfi/services/masterfund-transfi.service';
+} from '../transfi-holdstation/services/transfi-holdstation.service';
 import { BotService } from '../bot-telegram/bot.service';
 import { AuthService } from '../auth/auth.service';
 import { UserRole } from '../auth/enums/user-role.enum';
@@ -27,7 +27,7 @@ export class WebhookService {
     @InjectModel(WebhookEvent.name)
     private webhookEventModel: Model<WebhookEvent>,
     private discordWebhook: DiscordWebhookService,
-    private transfiService: MasterFundTransfiService,
+    private transfiService: TransfiHoldstationService,
     @Inject(forwardRef(() => BotService))
     private botService: BotService,
     @Inject(CACHE_MANAGER) private cacheManager: Cache,

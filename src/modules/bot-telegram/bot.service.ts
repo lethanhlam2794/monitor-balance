@@ -14,8 +14,8 @@ import { AuthService } from '../auth/auth.service';
 import { UserModel, UserDocument } from '../auth/auth.model';
 import { BuyCardControllerService } from '../balance-bsc/controllers/buy-card.controller';
 import { PartnerControllerService } from '../balance-bsc/controllers/partner.controller';
-import { MasterFundVinachainControllerService } from '../masterfund-vinachain/controllers/masterfund-vinachain.controller';
-import { MasterFundTransfiControllerService } from '../masterfund-transfi/controllers/masterfund-transfi.controller';
+import { AlixpayControllerService } from '../alixpay/controllers/alixpay.controller';
+import { TransfiHoldstationControllerService } from '../transfi-holdstation/controllers/transfi-holdstation.controller';
 import { MasterFundMonitoringService } from '../cron/services/master-fund-monitoring.service';
 import { MessageBuilder, escapeMarkdownV2 } from '@shared/message_builder';
 import { KeyboardBuilder, Partner } from '@shared/keyboard-builder';
@@ -57,8 +57,8 @@ export class BotService {
     private authService: AuthService,
     private buyCardControllerService: BuyCardControllerService,
     private partnerControllerService: PartnerControllerService,
-    private masterFundVinachainControllerService: MasterFundVinachainControllerService,
-    private masterFundTransfiControllerService: MasterFundTransfiControllerService,
+    private alixpayControllerService: AlixpayControllerService,
+    private transfiHoldstationControllerService: TransfiHoldstationControllerService,
     @Inject(forwardRef(() => MasterFundMonitoringService))
     private masterFundMonitoringService: MasterFundMonitoringService,
     @InjectModel(UserModel.name) private userModel: Model<UserDocument>,
@@ -306,11 +306,11 @@ export class BotService {
         break;
 
       case BotCommands.MASTERFUND_VINACHAIN.toLowerCase():
-        await this.handleMasterFundVinachainCommand(chatId, userId, msg.text);
+        await this.handleAlixpayCommand(chatId, userId, msg.text);
         break;
 
       case BotCommands.MASTERFUND_TRANSFI.toLowerCase():
-        await this.handleMasterFundTransfiCommand(chatId, userId);
+        await this.handleTransfiHoldstationCommand(chatId, userId);
         break;
 
       case BotCommands.MONITOR_MASTER_FUND.toLowerCase():
@@ -577,7 +577,7 @@ Bot sẽ gửi thông báo khi số dư của đối tác xuống dưới ngư�
   /**
    * Xử lý command /masterfund_vinachain
    */
-  private async handleMasterFundVinachainCommand(
+  private async handleAlixpayCommand(
     chatId: number,
     userId: number,
     commandText?: string,
@@ -599,7 +599,7 @@ Bot sẽ gửi thông báo khi số dư của đối tác xuống dưới ngư�
       );
 
       const result =
-        await this.masterFundVinachainControllerService.handleMasterFundVinachainCommand(
+        await this.alixpayControllerService.handleAlixpayCommand(
           chatId,
           userId,
           commandText,
@@ -622,7 +622,7 @@ Bot sẽ gửi thông báo khi số dư của đối tác xuống dưới ngư�
         await this.sendMessage(chatId, result.message);
       }
     } catch (error) {
-      this.logger.error('Error in handleMasterFundVinachainCommand:', error);
+      this.logger.error('Error in handleAlixpayCommand:', error);
       await this.sendMessage(chatId, getMessage(BotMessages.ERROR_GENERAL));
     }
   }
@@ -630,7 +630,7 @@ Bot sẽ gửi thông báo khi số dư của đối tác xuống dưới ngư�
   /**
    * Xử lý command /masterfund_transfi
    */
-  private async handleMasterFundTransfiCommand(
+  private async handleTransfiHoldstationCommand(
     chatId: number,
     userId: number,
   ): Promise<void> {
@@ -645,7 +645,7 @@ Bot sẽ gửi thông báo khi số dư của đối tác xuống dưới ngư�
       }
 
       const result =
-        await this.masterFundTransfiControllerService.handleMasterFundTransfiCommand(
+        await this.transfiHoldstationControllerService.handleTransfiHoldstationCommand(
           chatId,
           userId,
         );
@@ -660,7 +660,7 @@ Bot sẽ gửi thông báo khi số dư của đối tác xuống dưới ngư�
         await this.sendMessage(chatId, result.message);
       }
     } catch (error) {
-      this.logger.error('Error in handleMasterFundTransfiCommand:', error);
+      this.logger.error('Error in handleTransfiHoldstationCommand:', error);
       await this.sendMessage(chatId, getMessage(BotMessages.ERROR_GENERAL));
     }
   }
@@ -1184,7 +1184,7 @@ Chọn tần suất kiểm tra:`;
           this.logger.warn(
             `User ${userId} (${chatId}) clicked "Quay lại" button in Transfi menu`,
           );
-          await this.handleMasterFundTransfiCommand(chatId, userId);
+          await this.handleTransfiHoldstationCommand(chatId, userId);
           break;
         case 'transfi_topup':
           // Answer callback ngay
@@ -1323,12 +1323,12 @@ Chọn tần suất kiểm tra:`;
       // Nếu là Partner Deposit Wallet, lấy từ config
       if (network === 'PARTNER') {
         address =
-          this.masterFundVinachainControllerService.getPartnerWalletAddress();
+          this.alixpayControllerService.getPartnerWalletAddress();
         displayName = 'Partner Deposit Wallet';
       } else {
         // Lấy địa chỉ từ API/service
         const result =
-          await this.masterFundVinachainControllerService.getWalletAddressByNetwork(
+          await this.alixpayControllerService.getWalletAddressByNetwork(
             network,
           );
 
@@ -1961,7 +1961,7 @@ Chọn partner từ danh sách bên dưới:`;
       }
 
       const result =
-        await this.masterFundTransfiControllerService.handleViewBalance(
+        await this.transfiHoldstationControllerService.handleViewBalance(
           chatId,
           userId,
         );
@@ -2032,7 +2032,7 @@ Chọn partner từ danh sách bên dưới:`;
         return;
       }
 
-      const result = await this.masterFundTransfiControllerService.handleTopup(
+      const result = await this.transfiHoldstationControllerService.handleTopup(
         chatId,
         userId,
       );
@@ -2085,7 +2085,7 @@ Chọn partner từ danh sách bên dưới:`;
       }
 
       const result =
-        await this.masterFundTransfiControllerService.handleSymbolSelection(
+        await this.transfiHoldstationControllerService.handleSymbolSelection(
           chatId,
           userId,
           symbol,
@@ -2140,7 +2140,7 @@ Chọn partner từ danh sách bên dưới:`;
       }
 
       const result =
-        await this.masterFundTransfiControllerService.handleNetworkSelection(
+        await this.transfiHoldstationControllerService.handleNetworkSelection(
           chatId,
           userId,
           symbol,
@@ -2203,7 +2203,7 @@ Chọn partner từ danh sách bên dưới:`;
 
       // Tạo prefund trực tiếp với giá trị mặc định
       const result =
-        await this.masterFundTransfiControllerService.handleCreatePrefund(
+        await this.transfiHoldstationControllerService.handleCreatePrefund(
           chatId,
           userId,
           cryptoTicker,
@@ -2355,7 +2355,7 @@ Chọn partner từ danh sách bên dưới:`;
 
       // Tạo prefund trực tiếp với giá trị mặc định
       const result =
-        await this.masterFundTransfiControllerService.handleCreatePrefund(
+        await this.transfiHoldstationControllerService.handleCreatePrefund(
           chatId,
           userId,
           cryptoTicker,

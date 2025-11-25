@@ -17,8 +17,8 @@ export interface MasterFundResponse {
 }
 
 @Injectable()
-export class MasterFundVinachainService {
-  private readonly logger = new Logger(MasterFundVinachainService.name);
+export class AlixpayService {
+  private readonly logger = new Logger(AlixpayService.name);
   private readonly apiUrl: string;
   private readonly token: string;
 
@@ -55,6 +55,39 @@ export class MasterFundVinachainService {
         },
       });
 
+      // Parse response body trước để kiểm tra lỗi đặc biệt
+      const data = await response.json();
+
+      // Xử lý trường hợp hết tiền (422 - unprocessable_entity)
+      if (
+        !response.ok &&
+        response.status === 422 &&
+        data.code === 'unprocessable_entity' &&
+        data.httpCode === 422
+      ) {
+        this.logger.log('Master fund has no balance - returning balance 0');
+        await this.discordWebhook.auditWebhook(
+          'MasterFund no balance',
+          data.message || 'Master fund does not have enough balance',
+          {
+            apiUrl: this.apiUrl,
+            status: response.status,
+            apiResponse: data,
+          },
+        );
+
+        // Trả về balance = 0 khi hết tiền
+        return {
+          success: true,
+          message: 'Thành công',
+          data: {
+            balance: 0,
+            currency: 'USDT',
+            wallets: [],
+          },
+        };
+      }
+
       if (!response.ok) {
         const errorMsg = `HTTP error! status: ${response.status}`;
         this.logger.error(errorMsg);
@@ -69,6 +102,7 @@ export class MasterFundVinachainService {
             status: response.status,
             statusText: response.statusText,
             token: this.token ? 'configured' : 'missing',
+            apiResponse: data,
           },
         );
         this.logger.log('Audit webhook sent for MasterFund HTTP error');
@@ -76,7 +110,34 @@ export class MasterFundVinachainService {
         throw new Error(errorMsg);
       }
 
-      const data = await response.json();
+      // Xử lý trường hợp hết tiền khi response.ok = true nhưng success = false
+      if (
+        data.success === false &&
+        data.code === 'unprocessable_entity' &&
+        data.httpCode === 422
+      ) {
+        this.logger.log('Master fund has no balance - returning balance 0');
+        await this.discordWebhook.auditWebhook(
+          'MasterFund no balance',
+          data.message || 'Master fund does not have enough balance',
+          {
+            apiUrl: this.apiUrl,
+            status: response.status,
+            apiResponse: data,
+          },
+        );
+
+        // Trả về balance = 0 khi hết tiền
+        return {
+          success: true,
+          message: 'Thành công',
+          data: {
+            balance: 0,
+            currency: 'USDT',
+            wallets: [],
+          },
+        };
+      }
 
       // Bắn audit cho tất cả response từ Vinachain API
       const isSuccess = data.success === true;

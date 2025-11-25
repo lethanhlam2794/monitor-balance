@@ -1,36 +1,36 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { BotMessages, getMessage } from '@shared/enums/bot-messages.enum';
-import { MasterFundVinachainService } from '../services/masterfund-vinachain.service';
+import { AlixpayService } from '../services/alixpay.service';
 import { AuthService } from '../../auth/auth.service';
 import { MessageBuilder } from '@shared/message_builder';
 import { DiscordWebhookService } from '@shared/services/discord-webhook.service';
 
-interface MasterFundVinachainResponse {
+interface AlixpayResponse {
   success: boolean;
   message: string;
   keyboard?: any;
 }
 
 @Injectable()
-export class MasterFundVinachainControllerService {
+export class AlixpayControllerService {
   private readonly logger = new Logger(
-    MasterFundVinachainControllerService.name,
+    AlixpayControllerService.name,
   );
 
   constructor(
-    private masterFundVinachainService: MasterFundVinachainService,
+    private alixpayService: AlixpayService,
     private authService: AuthService,
     private discordWebhook: DiscordWebhookService,
   ) {}
 
-  async handleMasterFundVinachainCommand(
+  async handleAlixpayCommand(
     chatId: number,
     userId: number,
     commandText?: string,
-  ): Promise<MasterFundVinachainResponse> {
+  ): Promise<AlixpayResponse> {
     try {
       // Lấy thông tin Master Fund
-      const result = await this.masterFundVinachainService.getMasterFundInfo();
+      const result = await this.alixpayService.getMasterFundInfo();
 
       if (!result.success || !result.data) {
         await this.discordWebhook.auditWebhook(
@@ -51,7 +51,7 @@ export class MasterFundVinachainControllerService {
 
       // Kiểm tra quyền truy cập
       const isAuthorized =
-        this.masterFundVinachainService.isAuthorizedUser(chatId);
+        this.alixpayService.isAuthorizedUser(chatId);
 
       // Lấy thông tin user để xác định role
       const user = await this.authService.findByTelegramId(userId);
@@ -61,7 +61,7 @@ export class MasterFundVinachainControllerService {
       if (userRole === 'ADMIN' || userRole === 'DEV') {
         // Tạo message đơn giản chỉ hiển thị balance và currency
         const message =
-          this.masterFundVinachainService.buildSimpleMasterFundMessage(
+          this.alixpayService.buildSimpleMasterFundMessage(
             result.data.balance,
             result.data.currency,
           );
@@ -69,7 +69,7 @@ export class MasterFundVinachainControllerService {
         // Tạo keyboard với 6 nút: BEP20, ERC20, SOL, TON, TRC20, Partner Deposit Wallet
         const keyboard = MessageBuilder.buildMasterFundNetworkKeyboard(
           result.data.wallets,
-          this.masterFundVinachainService.getPartnerWalletAddress(),
+          this.alixpayService.getPartnerWalletAddress(),
         );
 
         this.logger.log('Success: true', message);
@@ -80,7 +80,7 @@ export class MasterFundVinachainControllerService {
         };
       } else {
         // User và Advanced User: giữ nguyên cách cũ
-        const message = this.masterFundVinachainService.buildMasterFundMessage(
+        const message = this.alixpayService.buildMasterFundMessage(
           result.data.balance,
           result.data.currency,
           result.data.wallets,
@@ -90,7 +90,7 @@ export class MasterFundVinachainControllerService {
 
         // Tạo keyboard cho partner wallet
         const partnerWalletAddress =
-          this.masterFundVinachainService.getPartnerWalletAddress();
+          this.alixpayService.getPartnerWalletAddress();
         const keyboard =
           MessageBuilder.buildCopyPartnerWalletKeyboard(partnerWalletAddress);
 
@@ -102,9 +102,9 @@ export class MasterFundVinachainControllerService {
         };
       }
     } catch (error) {
-      this.logger.error('Error in handleMasterFundVinachainCommand:', error);
+      this.logger.error('Error in handleAlixpayCommand:', error);
       await this.discordWebhook.auditWebhook(
-        'Exception in handleMasterFundVinachainCommand',
+        'Exception in handleAlixpayCommand',
         'Unexpected exception occurred in MasterFund flow',
         {
           chatId,
@@ -128,7 +128,7 @@ export class MasterFundVinachainControllerService {
   ): Promise<{ success: boolean; address?: string; message?: string }> {
     try {
       // Lấy thông tin Master Fund từ API
-      const result = await this.masterFundVinachainService.getMasterFundInfo();
+      const result = await this.alixpayService.getMasterFundInfo();
 
       if (!result.success || !result.data) {
         return {
@@ -175,6 +175,6 @@ export class MasterFundVinachainControllerService {
    * Lấy partner wallet address
    */
   getPartnerWalletAddress(): string {
-    return this.masterFundVinachainService.getPartnerWalletAddress();
+    return this.alixpayService.getPartnerWalletAddress();
   }
 }

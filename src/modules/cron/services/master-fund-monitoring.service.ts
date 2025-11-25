@@ -1,6 +1,6 @@
 import { Injectable, Logger, Inject, forwardRef } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
-import { MasterFundVinachainService } from '../../masterfund-vinachain/services/masterfund-vinachain.service';
+import { AlixpayService } from '../../alixpay/services/alixpay.service';
 import { BotService } from '../../bot-telegram/bot.service';
 import { AuthService } from '../../auth/auth.service';
 import { UserRole } from '../../auth/enums/user-role.enum';
@@ -22,7 +22,7 @@ export class MasterFundMonitoringService {
   private masterFundReminders: Map<number, MasterFundReminder> = new Map();
 
   constructor(
-    private masterFundVinachainService: MasterFundVinachainService,
+    private alixpayService: AlixpayService,
     @Inject(forwardRef(() => BotService))
     private botService: BotService,
     private authService: AuthService,
@@ -34,7 +34,7 @@ export class MasterFundMonitoringService {
     this.logger.debug('Fetching Master Fund data...');
 
     try {
-      const result = await this.masterFundVinachainService.getMasterFundInfo();
+      const result = await this.alixpayService.getMasterFundInfo();
       const masterFundData = result.success ? result.data : null;
 
       if (masterFundData) {

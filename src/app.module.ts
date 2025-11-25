@@ -7,8 +7,8 @@ import { ScheduleModule } from '@nestjs/schedule';
 import { AuthModule } from './modules/auth/auth.module';
 import { BotTelegramModule } from './modules/bot-telegram/bot-telegram.module';
 import { BalanceBscModule } from './modules/balance-bsc/balance-bsc.module';
-import { MasterFundVinachainModule } from './modules/masterfund-vinachain/masterfund-vinachain.module';
-import { MasterFundTransfiModule } from './modules/masterfund-transfi/masterfund-transfi.module';
+import { AlixpayModule } from './modules/alixpay/alixpay.module';
+import { TransfiHoldstationModule } from './modules/transfi-holdstation/transfi-holdstation.module';
 import { CronModule } from './modules/cron/cron.module';
 import { BullConfigModule } from './modules/bull/bull.module';
 import { BullQueueModule } from './modules/bull/bull-queue.module';
@@ -38,8 +38,8 @@ import { AppService } from './app.service';
     AuthModule,
     BotTelegramModule,
     BalanceBscModule,
-    MasterFundVinachainModule,
-    MasterFundTransfiModule,
+    AlixpayModule,
+    TransfiHoldstationModule,
     CronModule,
     BullConfigModule,
     BullQueueModule,

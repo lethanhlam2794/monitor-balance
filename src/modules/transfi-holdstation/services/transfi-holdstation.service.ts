@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { DiscordWebhookService } from '@shared/services/discord-webhook.service';
+import { ethers } from 'ethers';
 
 export interface TransfiBalanceItem {
   currency: string;
@@ -60,6 +61,10 @@ export class TransfiHoldstationService {
   private readonly username: string;
   private readonly password: string;
   private readonly mid: string;
+  private readonly provider: ethers.providers.JsonRpcProvider;
+  private readonly USDT_ABI = [
+    'function balanceOf(address) view returns (uint256)',
+  ];
 
   constructor(
     private configService: ConfigService,
@@ -73,6 +78,12 @@ export class TransfiHoldstationService {
     this.password =
       this.configService.get<string>('TRANSFI_PARTNER_PASSWORD') || '';
     this.mid = this.configService.get<string>('TRANSFI_MID') || 'GOEYFL_NA_NA';
+
+    // Khởi tạo provider cho blockchain
+    const rpcUrl =
+      this.configService.get<string>('BSC_RPC_URL') ||
+      'https://bsc-dataseed.bnbchain.org';
+    this.provider = new ethers.providers.JsonRpcProvider(rpcUrl);
 
     // Log khi khởi tạo để debug
     if (!this.username || !this.password) {
@@ -211,13 +222,74 @@ export class TransfiHoldstationService {
   }
 
   /**
+   * Lấy balance từ blockchain cho Holdstation wallet
+   */
+  async getHoldstationBalanceFromBlockchain(): Promise<{
+    success: boolean;
+    balance?: number;
+    error?: string;
+  }> {
+    try {
+      const walletAddress =
+        this.configService.get<string>('ADDRESS_HOLDSTATION') || '';
+      const contractAddress =
+        this.configService.get<string>('CONTRACT_ADDRESS_USDT') || '';
+
+      if (!walletAddress) {
+        this.logger.warn('ADDRESS_HOLDSTATION not configured');
+        return {
+          success: false,
+          error: 'ADDRESS_HOLDSTATION not configured',
+        };
+      }
+
+      if (!contractAddress) {
+        this.logger.warn('CONTRACT_ADDRESS_USDT not configured');
+        return {
+          success: false,
+          error: 'CONTRACT_ADDRESS_USDT not configured',
+        };
+      }
+
+      const usdtContract = new ethers.Contract(
+        contractAddress,
+        this.USDT_ABI,
+        this.provider,
+      );
+
+      const rawBalance = await usdtContract.balanceOf(walletAddress);
+      const balanceFormatted = parseFloat(
+        ethers.utils.formatUnits(rawBalance, 18),
+      );
+
+      this.logger.log(
+        `Holdstation balance fetched from blockchain: ${balanceFormatted} USDT`,
+      );
+
+      return {
+        success: true,
+        balance: balanceFormatted,
+      };
+    } catch (error) {
+      this.logger.error(
+        'Error fetching Holdstation balance from blockchain:',
+        error,
+      );
+      return {
+        success: false,
+        error: (error as any)?.message || String(error),
+      };
+    }
+  }
+
+  /**
    * Tạo message hiển thị thông tin balance (dùng HTML format)
    */
-  buildBalanceMessage(
+  async buildBalanceMessage(
     balanceArray: TransfiBalanceItem[],
     date: string,
     userRole?: string,
-  ): string {
+  ): Promise<string> {
     const header = '<b>Số dư quỹ đối ứng nội địa</b>';
     const lastUpdateLabel = 'Cập nhật';
 
@@ -243,10 +315,20 @@ export class TransfiHoldstationService {
     );
     const payoutAmount = this.formatAmount(balance.totalPayoutAmount);
 
+    const blockchainBalance = await this.getHoldstationBalanceFromBlockchain();
+    const blockchainBalanceFormatted = this.formatAmount(
+      blockchainBalance.balance ?? 0,
+    );
+
+    const partnerDepositHoldAddress =
+      this.configService.get<string>('PARTNER_DEPOSIT_HOLD') || '';
+
     // Hiển thị từng giá trị riêng biệt
-    message += `<b>Số dư khả dụng:</b> ${availableBalance} ${currency}\n`;
-    message += `<b>Số dư đang trong quá trình chi:</b> ${payoutInTransitBalance} ${currency}\n`;
-    message += `<b>Tổng số tiền đã chi:</b> ${payoutAmount} ${currency}\n\n`;
+    message += `<b>Số dư khả dụng:</b> ${blockchainBalanceFormatted} ${currency}\n`;
+    message += `<b>Số dư đang trong quá trình chi:</b> ${availableBalance} ${currency}\n`;
+    message += `<b>Tổng số tiền đã chi:</b> Đang cập nhật...\n\n`;
+    message += `<b>Địa chỉ nạp quỹ nội địa: </b> ${partnerDepositHoldAddress}\n`;
+
     message += `<i><b>${lastUpdateLabel}:</b> ${formattedDate}</i>`;
 
     return message;

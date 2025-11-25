@@ -19,7 +19,9 @@ interface TransfiResponse {
 
 @Injectable()
 export class TransfiHoldstationControllerService {
-  private readonly logger = new Logger(TransfiHoldstationControllerService.name);
+  private readonly logger = new Logger(
+    TransfiHoldstationControllerService.name,
+  );
 
   constructor(
     private transfiService: TransfiHoldstationService,
@@ -88,7 +90,7 @@ export class TransfiHoldstationControllerService {
       const user = await this.authService.findByTelegramId(userId);
       const userRole = user?.role;
 
-      const message = this.transfiService.buildBalanceMessage(
+      const message = await this.transfiService.buildBalanceMessage(
         result.data.balance,
         result.data.date,
         userRole,

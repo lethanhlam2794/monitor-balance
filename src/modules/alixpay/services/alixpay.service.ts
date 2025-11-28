@@ -2,14 +2,19 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { escapeMarkdownV2 } from '@shared/message_builder';
 import { DiscordWebhookService } from '@shared/services/discord-webhook.service';
+import { MasterFundConfigService } from './master-fund-config.service';
 
 export interface MasterFundResponse {
   success: boolean;
   message: string;
   data?: {
     balance: number;
-    currency: string;
-    wallets: Array<{
+    available: number;
+    reserved: number;
+    credit: number;
+    debit: number;
+    currency?: string;
+    wallets?: Array<{
       network: string;
       address: string;
     }>;
@@ -25,6 +30,7 @@ export class AlixpayService {
   constructor(
     private configService: ConfigService,
     private discordWebhook: DiscordWebhookService,
+    private masterFundConfigService: MasterFundConfigService,
   ) {
     this.apiUrl =
       this.configService.get<string>('URL_MASTERFUND_VINACHAIN') || '';
@@ -36,197 +42,316 @@ export class AlixpayService {
    * Lấy thông tin Master Fund từ Vinachain API
    */
   async getMasterFundInfo(): Promise<MasterFundResponse> {
-    try {
-      if (!this.apiUrl) {
-        const errorMsg = 'API URL is not configured';
-        await this.discordWebhook.auditWebhook(
-          'MasterFund config error',
-          errorMsg,
-          { apiUrl: this.apiUrl, token: this.token ? 'configured' : 'missing' },
-        );
-        throw new Error(errorMsg);
-      }
+    // Kiểm tra config
+    if (!this.apiUrl) {
+      const errorMsg = 'API URL is not configured';
+      await this.discordWebhook.auditWebhook(
+        'MasterFund config error',
+        errorMsg,
+        { apiUrl: this.apiUrl, token: this.token ? 'configured' : 'missing' },
+      );
+      return {
+        success: false,
+        message: errorMsg,
+      };
+    }
 
-      const response = await fetch(this.apiUrl, {
+    let response: Response;
+    try {
+      response = await fetch(this.apiUrl, {
         method: 'GET',
         headers: {
           Authorization: `Bearer ${this.token}`,
           'Content-Type': 'application/json',
         },
       });
-
-      // Parse response body trước để kiểm tra lỗi đặc biệt
-      const data = await response.json();
-
-      // Xử lý trường hợp hết tiền (422 - unprocessable_entity)
-      if (
-        !response.ok &&
-        response.status === 422 &&
-        data.code === 'unprocessable_entity' &&
-        data.httpCode === 422
-      ) {
-        this.logger.log('Master fund has no balance - returning balance 0');
-        await this.discordWebhook.auditWebhook(
-          'MasterFund no balance',
-          data.message || 'Master fund does not have enough balance',
-          {
-            apiUrl: this.apiUrl,
-            status: response.status,
-            apiResponse: data,
-          },
-        );
-
-        // Trả về balance = 0 khi hết tiền
-        return {
-          success: true,
-          message: 'Thành công',
-          data: {
-            balance: 0,
-            currency: 'USDT',
-            wallets: [],
-          },
-        };
-      }
-
-      if (!response.ok) {
-        const errorMsg = `HTTP error! status: ${response.status}`;
-        this.logger.error(errorMsg);
-
-        // Bắn audit với chi tiết HTTP error
-        this.logger.log('Sending audit webhook for MasterFund HTTP error...');
-        await this.discordWebhook.auditWebhook(
-          'MasterFund HTTP error',
-          errorMsg,
-          {
-            apiUrl: this.apiUrl,
-            status: response.status,
-            statusText: response.statusText,
-            token: this.token ? 'configured' : 'missing',
-            apiResponse: data,
-          },
-        );
-        this.logger.log('Audit webhook sent for MasterFund HTTP error');
-
-        throw new Error(errorMsg);
-      }
-
-      // Xử lý trường hợp hết tiền khi response.ok = true nhưng success = false
-      if (
-        data.success === false &&
-        data.code === 'unprocessable_entity' &&
-        data.httpCode === 422
-      ) {
-        this.logger.log('Master fund has no balance - returning balance 0');
-        await this.discordWebhook.auditWebhook(
-          'MasterFund no balance',
-          data.message || 'Master fund does not have enough balance',
-          {
-            apiUrl: this.apiUrl,
-            status: response.status,
-            apiResponse: data,
-          },
-        );
-
-        // Trả về balance = 0 khi hết tiền
-        return {
-          success: true,
-          message: 'Thành công',
-          data: {
-            balance: 0,
-            currency: 'USDT',
-            wallets: [],
-          },
-        };
-      }
-
-      // Bắn audit cho tất cả response từ Vinachain API
-      const isSuccess = data.success === true;
-      this.logger.log(
-        `Sending audit webhook for MasterFund API ${isSuccess ? 'success' : 'error'}...`,
-      );
+    } catch (fetchError) {
+      const errorMsg = `Lỗi kết nối API: ${(fetchError as Error).message}`;
+      this.logger.error(errorMsg);
       await this.discordWebhook.auditWebhook(
-        isSuccess ? 'MasterFund API success' : 'MasterFund API error',
-        isSuccess
-          ? 'Vinachain API call successful'
-          : `API returned error: ${data.message || 'Unknown error'}`,
+        'MasterFund connection error',
+        errorMsg,
         {
           apiUrl: this.apiUrl,
-          token: this.token ? 'configured' : 'missing',
-          apiResponse: data,
-          isSuccess,
+          error: (fetchError as Error).message,
         },
       );
-      this.logger.log(
-        `Audit webhook sent for MasterFund API ${isSuccess ? 'success' : 'error'}`,
+      return {
+        success: false,
+        message: errorMsg,
+      };
+    }
+
+    // Kiểm tra content-type
+    const contentType = response.headers.get('content-type');
+    if (!contentType || !contentType.includes('application/json')) {
+      const textResponse = await response.text();
+      const errorMsg = `API trả về không phải JSON. Content-Type: ${contentType}, Status: ${response.status}`;
+      this.logger.error(errorMsg);
+      this.logger.error(`Response preview: ${textResponse.substring(0, 200)}`);
+
+      await this.discordWebhook.auditWebhook(
+        'MasterFund invalid response',
+        errorMsg,
+        {
+          apiUrl: this.apiUrl,
+          status: response.status,
+          contentType,
+          responsePreview: textResponse.substring(0, 500),
+        },
       );
 
-      if (!isSuccess) {
-        this.logger.error('API returned error');
-        throw new Error('API returned error');
-      }
+      return {
+        success: false,
+        message: errorMsg,
+      };
+    }
 
-      const fundInfo = data.data;
-      const balance = fundInfo?.balance ?? 0;
-      const currency = fundInfo?.currency || 'USDT';
-      const wallets = Array.isArray(fundInfo?.walletAddress)
-        ? fundInfo.walletAddress
-        : [];
+    // Parse JSON
+    let data: any;
+    try {
+      data = await response.json();
+    } catch (parseError) {
+      const textResponse = await response.text();
+      const errorMsg = `Lỗi parse JSON từ API. Response không phải JSON hợp lệ.`;
+      this.logger.error(errorMsg, parseError);
+      this.logger.error(`Response preview: ${textResponse.substring(0, 200)}`);
+
+      await this.discordWebhook.auditWebhook(
+        'MasterFund JSON parse error',
+        errorMsg,
+        {
+          apiUrl: this.apiUrl,
+          status: response.status,
+          contentType,
+          parseError: (parseError as Error).message,
+          responsePreview: textResponse.substring(0, 500),
+        },
+      );
+
+      return {
+        success: false,
+        message: `${errorMsg}: ${(parseError as Error).message}`,
+      };
+    }
+
+    // Kiểm tra HTTP status
+    if (!response.ok) {
+      const errorMsg = `HTTP error! status: ${response.status}`;
+      this.logger.error(errorMsg);
+
+      await this.discordWebhook.auditWebhook(
+        'MasterFund HTTP error',
+        errorMsg,
+        {
+          apiUrl: this.apiUrl,
+          status: response.status,
+          statusText: response.statusText,
+          token: this.token ? 'configured' : 'missing',
+          apiResponse: data,
+        },
+      );
+
+      return {
+        success: false,
+        message: errorMsg,
+      };
+    }
+
+    // Kiểm tra success từ API
+    const isSuccess = data.success === true;
+
+    // Xử lý trường hợp hết tiền (unprocessable_entity - 422)
+    if (
+      !isSuccess &&
+      data.code === 'unprocessable_entity' &&
+      data.httpCode === 422
+    ) {
+      this.logger.log(
+        'Master fund does not have enough balance - returning all zeros',
+      );
+      await this.discordWebhook.auditWebhook(
+        'MasterFund no balance',
+        data.message || 'Master fund does not have enough balance',
+        {
+          apiUrl: this.apiUrl,
+          status: response.status,
+          apiResponse: data,
+        },
+      );
+
+      // Lấy credit và debit từ config (có thể có giá trị từ lần trước)
+      const { credit, debit } =
+        await this.masterFundConfigService.getCreditDebit();
+
+      // Trả về balance, available, reserved = 0 (available vẫn tính credit - debit)
+      const available = 0 + credit - debit;
 
       return {
         success: true,
         message: 'Thành công',
         data: {
-          balance,
-          currency,
-          wallets,
+          balance: 0,
+          available,
+          reserved: 0,
+          credit,
+          debit,
+          currency: 'USDT',
         },
       };
-    } catch (error) {
-      this.logger.error('Error fetching Master Fund info:', error);
+    }
 
-      // Bắn audit cho exception
-      this.logger.log('Sending audit webhook for MasterFund exception...');
+    // Xử lý các lỗi khác
+    if (!isSuccess) {
+      this.logger.error('API returned error');
       await this.discordWebhook.auditWebhook(
-        'MasterFund exception',
-        'Unexpected exception in getMasterFundInfo',
+        'MasterFund API error',
+        `API returned error: ${data.message || 'Unknown error'}`,
         {
           apiUrl: this.apiUrl,
           token: this.token ? 'configured' : 'missing',
-          error: (error as any)?.message || String(error),
+          apiResponse: data,
+          isSuccess: false,
         },
       );
-      this.logger.log('Audit webhook sent for MasterFund exception');
-
       return {
         success: false,
-        message: `Error: ${error.message}`,
+        message: `API returned error: ${data.message || 'Unknown error'}`,
       };
     }
+
+    // Parse data từ API response (chỉ khi success = true)
+    const fundInfo = data.data;
+    if (!fundInfo) {
+      const errorMsg = 'API response không có data';
+      this.logger.error(errorMsg);
+      await this.discordWebhook.auditWebhook('MasterFund API error', errorMsg, {
+        apiUrl: this.apiUrl,
+        apiResponse: data,
+      });
+      return {
+        success: false,
+        message: errorMsg,
+      };
+    }
+
+    const balance = fundInfo?.balance ?? 0;
+    const rawAvailable = fundInfo?.available ?? 0;
+    const reserved = fundInfo?.reserved ?? 0;
+
+    // Lấy credit và debit từ config
+    const { credit, debit } =
+      await this.masterFundConfigService.getCreditDebit();
+
+    // Tính available sau khi cộng credit và trừ debit
+    const available = rawAvailable + credit - debit;
+
+    this.logger.log(
+      `Available calculation: raw=${rawAvailable}, credit=${credit}, debit=${debit}, final=${available}`,
+    );
+
+    // Bắn audit cho success
+    await this.discordWebhook.auditWebhook(
+      'MasterFund API success',
+      'Vinachain API call successful',
+      {
+        apiUrl: this.apiUrl,
+        token: this.token ? 'configured' : 'missing',
+        apiResponse: data,
+        isSuccess: true,
+      },
+    );
+
+    // Chỉ lưu reserved vào DB khi API thành công và có data
+    if (reserved > 0) {
+      try {
+        await this.masterFundConfigService.updateReserveAmount(
+          reserved,
+          'system',
+        );
+        this.logger.log(`Updated reserve amount to ${reserved} from API`);
+      } catch (dbError) {
+        this.logger.error('Error updating reserve amount in DB:', dbError);
+        // Không throw error, chỉ log vì đây không phải lỗi nghiêm trọng
+      }
+    }
+
+    return {
+      success: true,
+      message: 'Thành công',
+      data: {
+        balance,
+        available,
+        reserved,
+        credit,
+        debit,
+        currency: 'USDT',
+      },
+    };
   }
 
   /**
-   * Tạo message đơn giản chỉ hiển thị balance và currency (cho Admin)
+   * Tạo message đơn giản hiển thị balance, available, reserved
+   * @param isAdmin - Nếu true thì hiển thị cả tổng số dư (balance) và credit/debit
    */
-  buildSimpleMasterFundMessage(balance: number, currency: string): string {
+  buildSimpleMasterFundMessage(
+    balance: number,
+    available: number,
+    reserved: number,
+    credit: number,
+    debit: number,
+    currency: string = 'USDT',
+    isAdmin: boolean = false,
+  ): string {
     const header = escapeMarkdownV2('Số dư quỹ đối ứng quốc tế');
     const currencyLabel = escapeMarkdownV2('Đồng tiền:');
-    const balanceLabel = escapeMarkdownV2('Số dư:');
+    const balanceLabel = escapeMarkdownV2('Tổng số dư:');
+    const availableLabel = escapeMarkdownV2('Số dư khả dụng:');
+    const reservedLabel = escapeMarkdownV2('Số dư dự trữ:');
+    const creditLabel = escapeMarkdownV2('Credit (cộng):');
+    const debitLabel = escapeMarkdownV2('Debit (trừ):');
     const lastUpdate = escapeMarkdownV2('Cập nhật lần cuối:');
 
-    // Validate và format các giá trị
+    // Format các giá trị
     const safeCurrency = currency || 'USDT';
-    const safeBalance = (balance ?? 0) - 170;
-    const formattedBalance = safeBalance.toLocaleString('en-US', {
+    const formattedBalance = (balance ?? 0).toLocaleString('en-US', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
+    const formattedAvailable = (available ?? 0).toLocaleString('en-US', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
+    const formattedReserved = (reserved ?? 0).toLocaleString('en-US', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
+    const formattedCredit = (credit ?? 0).toLocaleString('en-US', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
+    const formattedDebit = (debit ?? 0).toLocaleString('en-US', {
       minimumFractionDigits: 2,
       maximumFractionDigits: 2,
     });
 
-    return (
+    let message =
       `${header}\n\n` +
-      `*${currencyLabel}* ${escapeMarkdownV2(safeCurrency)}\n` +
-      `*${balanceLabel}* ${escapeMarkdownV2(formattedBalance)} ${escapeMarkdownV2(safeCurrency)}\n\n` +
-      `_${lastUpdate} ${escapeMarkdownV2(new Date().toLocaleString('vi-VN'))}_`
-    );
+      `*${currencyLabel}* ${escapeMarkdownV2(safeCurrency)}\n`;
+
+    // Admin: hiển thị cả tổng số dư, reserved, credit, debit
+    if (isAdmin) {
+      message += `*${balanceLabel}* ${escapeMarkdownV2(formattedBalance)} ${escapeMarkdownV2(safeCurrency)}\n`;
+      message += `*${reservedLabel}* ${escapeMarkdownV2(formattedReserved)} ${escapeMarkdownV2(safeCurrency)}\n`;
+      message += `*${creditLabel}* ${escapeMarkdownV2(formattedCredit)} ${escapeMarkdownV2(safeCurrency)}\n`;
+      message += `*${debitLabel}* ${escapeMarkdownV2(formattedDebit)} ${escapeMarkdownV2(safeCurrency)}\n\n`;
+    }
+
+    message +=
+      `*${availableLabel}* ${escapeMarkdownV2(formattedAvailable)} ${escapeMarkdownV2(safeCurrency)}\n` +
+      `_${lastUpdate} ${escapeMarkdownV2(new Date().toLocaleString('vi-VN'))}_`;
+
+    return message;
   }
 
   /**

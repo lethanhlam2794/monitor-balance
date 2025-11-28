@@ -34,6 +34,9 @@ export enum BotCommands {
   DELETE_PARTNER = '/xoa_partner',
   CLEAR_CACHE = '/xoa_cache',
   API_STATUS = '/trang_thai_api_keys',
+  SET_CREDIT = '/set_credit',
+  SET_DEBIT = '/set_debit',
+  RESET_CREDIT_DEBIT = '/reset_credit_debit',
 
   // ===========================================
   // DEV COMMANDS (Dev only)
@@ -70,6 +73,9 @@ export const COMMAND_DESCRIPTIONS: Record<BotCommands, string> = {
   [BotCommands.DELETE_PARTNER]: 'Xóa đối tác',
   [BotCommands.CLEAR_CACHE]: 'Xóa cache balance',
   [BotCommands.API_STATUS]: 'Xem trạng thái API keys',
+  [BotCommands.SET_CREDIT]: 'Cập nhật credit (cộng vào available)',
+  [BotCommands.SET_DEBIT]: 'Cập nhật debit (trừ từ available)',
+  [BotCommands.RESET_CREDIT_DEBIT]: 'Reset credit và debit về 0',
   [BotCommands.DEV]: 'Developer tools (đang phát triển)',
   [BotCommands.LOGS]: 'Xem system logs (đang phát triển)',
   [BotCommands.DEBUG]: 'Debug mode (đang phát triển)',
@@ -103,6 +109,9 @@ export const COMMANDS_BY_ROLE = {
     BotCommands.DELETE_PARTNER,
     BotCommands.CLEAR_CACHE,
     BotCommands.API_STATUS,
+    BotCommands.SET_CREDIT,
+    BotCommands.SET_DEBIT,
+    BotCommands.RESET_CREDIT_DEBIT,
   ],
   DEV: [BotCommands.DEV, BotCommands.LOGS, BotCommands.DEBUG, BotCommands.SPAM],
 };
@@ -129,6 +138,9 @@ export const IMPLEMENTED_COMMANDS: Set<BotCommands> = new Set([
   BotCommands.DELETE_PARTNER,
   BotCommands.CLEAR_CACHE,
   BotCommands.API_STATUS,
+  BotCommands.SET_CREDIT,
+  BotCommands.SET_DEBIT,
+  BotCommands.RESET_CREDIT_DEBIT,
   BotCommands.SPAM,
 ]);
 

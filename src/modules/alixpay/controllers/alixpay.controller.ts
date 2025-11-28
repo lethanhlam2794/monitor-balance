@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { BotMessages, getMessage } from '@shared/enums/bot-messages.enum';
 import { AlixpayService } from '../services/alixpay.service';
+import { MasterFundConfigService } from '../services/master-fund-config.service';
 import { AuthService } from '../../auth/auth.service';
 import { MessageBuilder } from '@shared/message_builder';
 import { DiscordWebhookService } from '@shared/services/discord-webhook.service';
@@ -13,12 +14,11 @@ interface AlixpayResponse {
 
 @Injectable()
 export class AlixpayControllerService {
-  private readonly logger = new Logger(
-    AlixpayControllerService.name,
-  );
+  private readonly logger = new Logger(AlixpayControllerService.name);
 
   constructor(
     private alixpayService: AlixpayService,
+    private masterFundConfigService: MasterFundConfigService,
     private authService: AuthService,
     private discordWebhook: DiscordWebhookService,
   ) {}
@@ -50,8 +50,7 @@ export class AlixpayControllerService {
       }
 
       // Kiểm tra quyền truy cập
-      const isAuthorized =
-        this.alixpayService.isAuthorizedUser(chatId);
+      const isAuthorized = this.alixpayService.isAuthorizedUser(chatId);
 
       // Lấy thông tin user để xác định role
       const user = await this.authService.findByTelegramId(userId);
@@ -59,16 +58,21 @@ export class AlixpayControllerService {
 
       // Chỉ Admin và Dev mới có keyboard với các network
       if (userRole === 'ADMIN' || userRole === 'DEV') {
-        // Tạo message đơn giản chỉ hiển thị balance và currency
-        const message =
-          this.alixpayService.buildSimpleMasterFundMessage(
-            result.data.balance,
-            result.data.currency,
-          );
+        // Tạo message hiển thị balance, available, reserved (Admin xem cả tổng số dư, credit, debit)
+        const isAdmin = userRole === 'ADMIN' || userRole === 'DEV';
+        const message = this.alixpayService.buildSimpleMasterFundMessage(
+          result.data.balance,
+          result.data.available,
+          result.data.reserved,
+          result.data.credit || 0,
+          result.data.debit || 0,
+          result.data.currency || 'USDT',
+          isAdmin,
+        );
 
         // Tạo keyboard với 6 nút: BEP20, ERC20, SOL, TON, TRC20, Partner Deposit Wallet
         const keyboard = MessageBuilder.buildMasterFundNetworkKeyboard(
-          result.data.wallets,
+          result.data.wallets || [],
           this.alixpayService.getPartnerWalletAddress(),
         );
 
@@ -79,13 +83,15 @@ export class AlixpayControllerService {
           keyboard,
         };
       } else {
-        // User và Advanced User: giữ nguyên cách cũ
-        const message = this.alixpayService.buildMasterFundMessage(
+        // User và Advanced User: hiển thị thông tin đơn giản (không có tổng số dư, credit, debit)
+        const message = this.alixpayService.buildSimpleMasterFundMessage(
           result.data.balance,
-          result.data.currency,
-          result.data.wallets,
-          isAuthorized,
-          userRole,
+          result.data.available,
+          result.data.reserved,
+          result.data.credit || 0,
+          result.data.debit || 0,
+          result.data.currency || 'USDT',
+          false, // Không phải admin
         );
 
         // Tạo keyboard cho partner wallet
@@ -176,5 +182,217 @@ export class AlixpayControllerService {
    */
   getPartnerWalletAddress(): string {
     return this.alixpayService.getPartnerWalletAddress();
+  }
+
+  /**
+   * Lấy reserve amount hiện tại
+   */
+  async getReserveAmount(): Promise<number> {
+    return await this.masterFundConfigService.getReserveAmount();
+  }
+
+  /**
+   * Cập nhật reserve amount (chỉ Admin)
+   */
+  async updateReserveAmount(
+    amount: number,
+    userId: number,
+  ): Promise<{ success: boolean; message: string }> {
+    try {
+      const user = await this.authService.findByTelegramId(userId);
+      if (!user || (user.role !== 'ADMIN' && user.role !== 'DEV')) {
+        return {
+          success: false,
+          message: 'Chỉ Admin mới có quyền cập nhật reserve amount',
+        };
+      }
+
+      if (amount < 0) {
+        return {
+          success: false,
+          message: 'Reserve amount phải >= 0',
+        };
+      }
+
+      await this.masterFundConfigService.updateReserveAmount(
+        amount,
+        userId.toString(),
+      );
+
+      return {
+        success: true,
+        message: `Đã cập nhật reserve amount thành ${amount} USDT`,
+      };
+    } catch (error) {
+      this.logger.error('Error updating reserve amount:', error);
+      return {
+        success: false,
+        message: `Lỗi: ${(error as Error).message}`,
+      };
+    }
+  }
+
+  /**
+   * Lấy thông tin config hiện tại
+   */
+  async getConfigInfo(): Promise<{
+    success: boolean;
+    reserveAmount?: number;
+    credit?: number;
+    debit?: number;
+    message?: string;
+  }> {
+    try {
+      const config = await this.masterFundConfigService.getConfig();
+      const { credit, debit } =
+        await this.masterFundConfigService.getCreditDebit();
+      return {
+        success: true,
+        reserveAmount: config?.reserveAmount ?? 170,
+        credit,
+        debit,
+      };
+    } catch (error) {
+      this.logger.error('Error getting config:', error);
+      return {
+        success: false,
+        message: `Lỗi: ${(error as Error).message}`,
+      };
+    }
+  }
+
+  /**
+   * Cập nhật credit (cộng vào available)
+   */
+  async updateCredit(
+    userId: number,
+    amount: number,
+  ): Promise<{ success: boolean; message: string }> {
+    try {
+      const user = await this.authService.findByTelegramId(userId);
+      if (!user || (user.role !== 'ADMIN' && user.role !== 'DEV')) {
+        return {
+          success: false,
+          message: 'Chỉ Admin mới có quyền cập nhật credit',
+        };
+      }
+
+      if (amount < 0) {
+        return {
+          success: false,
+          message: 'Credit phải >= 0',
+        };
+      }
+
+      await this.masterFundConfigService.updateCredit(
+        amount,
+        userId.toString(),
+      );
+
+      await this.discordWebhook.auditWebhook(
+        'MasterFund credit updated',
+        `Credit updated to ${amount} USDT`,
+        {
+          userId: userId.toString(),
+          amount,
+        },
+      );
+
+      return {
+        success: true,
+        message: `Đã cập nhật credit thành ${amount} USDT`,
+      };
+    } catch (error) {
+      this.logger.error('Error updating credit:', error);
+      return {
+        success: false,
+        message: `Lỗi: ${(error as Error).message}`,
+      };
+    }
+  }
+
+  /**
+   * Cập nhật debit (trừ từ available)
+   */
+  async updateDebit(
+    userId: number,
+    amount: number,
+  ): Promise<{ success: boolean; message: string }> {
+    try {
+      const user = await this.authService.findByTelegramId(userId);
+      if (!user || (user.role !== 'ADMIN' && user.role !== 'DEV')) {
+        return {
+          success: false,
+          message: 'Chỉ Admin mới có quyền cập nhật debit',
+        };
+      }
+
+      if (amount < 0) {
+        return {
+          success: false,
+          message: 'Debit phải >= 0',
+        };
+      }
+
+      await this.masterFundConfigService.updateDebit(amount, userId.toString());
+
+      await this.discordWebhook.auditWebhook(
+        'MasterFund debit updated',
+        `Debit updated to ${amount} USDT`,
+        {
+          userId: userId.toString(),
+          amount,
+        },
+      );
+
+      return {
+        success: true,
+        message: `Đã cập nhật debit thành ${amount} USDT`,
+      };
+    } catch (error) {
+      this.logger.error('Error updating debit:', error);
+      return {
+        success: false,
+        message: `Lỗi: ${(error as Error).message}`,
+      };
+    }
+  }
+
+  /**
+   * Reset credit và debit về 0
+   */
+  async resetCreditDebit(
+    userId: number,
+  ): Promise<{ success: boolean; message: string }> {
+    try {
+      const user = await this.authService.findByTelegramId(userId);
+      if (!user || (user.role !== 'ADMIN' && user.role !== 'DEV')) {
+        return {
+          success: false,
+          message: 'Chỉ Admin mới có quyền reset credit/debit',
+        };
+      }
+
+      await this.masterFundConfigService.resetCreditDebit(userId.toString());
+
+      await this.discordWebhook.auditWebhook(
+        'MasterFund credit/debit reset',
+        'Credit and debit reset to 0',
+        {
+          userId: userId.toString(),
+        },
+      );
+
+      return {
+        success: true,
+        message: 'Đã reset credit và debit về 0',
+      };
+    } catch (error) {
+      this.logger.error('Error resetting credit/debit:', error);
+      return {
+        success: false,
+        message: `Lỗi: ${(error as Error).message}`,
+      };
+    }
   }
 }

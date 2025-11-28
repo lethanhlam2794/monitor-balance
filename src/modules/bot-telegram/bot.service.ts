@@ -353,6 +353,18 @@ export class BotService {
         await this.handleApiStatusCommand(chatId, userId);
         break;
 
+      case BotCommands.SET_CREDIT.toLowerCase():
+        await this.handleSetCreditCommand(chatId, userId);
+        break;
+
+      case BotCommands.SET_DEBIT.toLowerCase():
+        await this.handleSetDebitCommand(chatId, userId);
+        break;
+
+      case BotCommands.RESET_CREDIT_DEBIT.toLowerCase():
+        await this.handleResetCreditDebitCommand(chatId, userId);
+        break;
+
       default:
         // Xử lý command /transficreateprefund
         if (command?.startsWith('/transficreateprefund')) {
@@ -867,6 +879,12 @@ Sử dụng lệnh này để chọn ngưỡng cảnh báo từ menu hoặc nh�
     const isWaitingMasterThreshold = await this.cacheManager.get<boolean>(
       `waiting_master_threshold:${userId}`,
     );
+    const isWaitingCredit = await this.cacheManager.get<boolean>(
+      `waiting_credit:${userId}`,
+    );
+    const isWaitingDebit = await this.cacheManager.get<boolean>(
+      `waiting_debit:${userId}`,
+    );
     const isAddingPartner = await this.cacheManager.get<any>(
       `adding_partner:${userId}`,
     );
@@ -878,6 +896,16 @@ Sử dụng lệnh này để chọn ngưỡng cảnh báo từ menu hoặc nh�
 
     if (isWaitingMasterThreshold) {
       await this.handleMasterCustomThresholdInput(msg.chat.id, userId, text);
+      return;
+    }
+
+    if (isWaitingCredit) {
+      await this.handleCreditInput(msg.chat.id, userId, text);
+      return;
+    }
+
+    if (isWaitingDebit) {
+      await this.handleDebitInput(msg.chat.id, userId, text);
       return;
     }
 
@@ -1938,6 +1966,190 @@ Chọn partner từ danh sách bên dưới:`;
         chatId,
         '❌ Có lỗi xảy ra khi lấy trạng thái API!',
       );
+    }
+  }
+
+  /**
+   * Xử lý lệnh /set_credit - Yêu cầu nhập số credit
+   */
+  private async handleSetCreditCommand(
+    chatId: number,
+    userId: number,
+  ): Promise<void> {
+    try {
+      // Check admin permission
+      const hasAdmin = await this.authService.hasPermission(
+        userId,
+        UserRole.ADMIN,
+      );
+      if (!hasAdmin) {
+        await this.sendMessage(
+          chatId,
+          getMessage(BotMessages.ERROR_NO_PERMISSION),
+        );
+        return;
+      }
+
+      await this.cacheManager.set(
+        `waiting_credit:${userId}`,
+        true,
+        CACHE_TIMEOUT,
+      );
+      await this.sendMessage(
+        chatId,
+        '📝 *Cập nhật Credit*\n\nVui lòng nhập số USDT cho credit \\(ví dụ: 100\\)\n\nCredit sẽ được cộng vào available\\.',
+      );
+    } catch (error) {
+      this.logger.error('Error in handleSetCreditCommand:', error);
+      await this.sendMessage(chatId, '❌ Có lỗi xảy ra khi cập nhật credit!');
+    }
+  }
+
+  /**
+   * Xử lý lệnh /set_debit - Yêu cầu nhập số debit
+   */
+  private async handleSetDebitCommand(
+    chatId: number,
+    userId: number,
+  ): Promise<void> {
+    try {
+      // Check admin permission
+      const hasAdmin = await this.authService.hasPermission(
+        userId,
+        UserRole.ADMIN,
+      );
+      if (!hasAdmin) {
+        await this.sendMessage(
+          chatId,
+          getMessage(BotMessages.ERROR_NO_PERMISSION),
+        );
+        return;
+      }
+
+      await this.cacheManager.set(
+        `waiting_debit:${userId}`,
+        true,
+        CACHE_TIMEOUT,
+      );
+      await this.sendMessage(
+        chatId,
+        '📝 *Cập nhật Debit*\n\nVui lòng nhập số USDT cho debit \\(ví dụ: 50\\)\n\nDebit sẽ được trừ từ available\\.',
+      );
+    } catch (error) {
+      this.logger.error('Error in handleSetDebitCommand:', error);
+      await this.sendMessage(chatId, '❌ Có lỗi xảy ra khi cập nhật debit!');
+    }
+  }
+
+  /**
+   * Xử lý lệnh /reset_credit_debit - Reset credit và debit về 0
+   */
+  private async handleResetCreditDebitCommand(
+    chatId: number,
+    userId: number,
+  ): Promise<void> {
+    try {
+      // Check admin permission
+      const hasAdmin = await this.authService.hasPermission(
+        userId,
+        UserRole.ADMIN,
+      );
+      if (!hasAdmin) {
+        await this.sendMessage(
+          chatId,
+          getMessage(BotMessages.ERROR_NO_PERMISSION),
+        );
+        return;
+      }
+
+      const result =
+        await this.alixpayControllerService.resetCreditDebit(userId);
+
+      if (result.success) {
+        await this.sendMessage(chatId, `✅ ${result.message}`);
+      } else {
+        await this.sendMessage(chatId, `❌ ${result.message}`);
+      }
+    } catch (error) {
+      this.logger.error('Error in handleResetCreditDebitCommand:', error);
+      await this.sendMessage(
+        chatId,
+        '❌ Có lỗi xảy ra khi reset credit/debit!',
+      );
+    }
+  }
+
+  /**
+   * Xử lý input credit từ user
+   */
+  private async handleCreditInput(
+    chatId: number,
+    userId: number,
+    input: string,
+  ): Promise<void> {
+    try {
+      await this.cacheManager.del(`waiting_credit:${userId}`);
+
+      const amount = parseFloat(input.trim());
+
+      if (isNaN(amount) || amount < 0) {
+        await this.sendMessage(
+          chatId,
+          '❌ Số tiền không hợp lệ\\. Vui lòng nhập số >= 0\\.',
+        );
+        return;
+      }
+
+      const result = await this.alixpayControllerService.updateCredit(
+        userId,
+        amount,
+      );
+
+      if (result.success) {
+        await this.sendMessage(chatId, `✅ ${result.message}`);
+      } else {
+        await this.sendMessage(chatId, `❌ ${result.message}`);
+      }
+    } catch (error) {
+      this.logger.error('Error in handleCreditInput:', error);
+      await this.sendMessage(chatId, '❌ Có lỗi xảy ra khi cập nhật credit!');
+    }
+  }
+
+  /**
+   * Xử lý input debit từ user
+   */
+  private async handleDebitInput(
+    chatId: number,
+    userId: number,
+    input: string,
+  ): Promise<void> {
+    try {
+      await this.cacheManager.del(`waiting_debit:${userId}`);
+
+      const amount = parseFloat(input.trim());
+
+      if (isNaN(amount) || amount < 0) {
+        await this.sendMessage(
+          chatId,
+          '❌ Số tiền không hợp lệ\\. Vui lòng nhập số >= 0\\.',
+        );
+        return;
+      }
+
+      const result = await this.alixpayControllerService.updateDebit(
+        userId,
+        amount,
+      );
+
+      if (result.success) {
+        await this.sendMessage(chatId, `✅ ${result.message}`);
+      } else {
+        await this.sendMessage(chatId, `❌ ${result.message}`);
+      }
+    } catch (error) {
+      this.logger.error('Error in handleDebitInput:', error);
+      await this.sendMessage(chatId, '❌ Có lỗi xảy ra khi cập nhật debit!');
     }
   }
 

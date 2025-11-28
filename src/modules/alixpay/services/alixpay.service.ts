@@ -184,6 +184,10 @@ export class AlixpayService {
       const { credit, debit } =
         await this.masterFundConfigService.getCreditDebit();
 
+      // Lấy reserved từ DB (lần cuối) để không mất thông tin khi API trả về 0
+      const reservedFromDb =
+        await this.masterFundConfigService.getReserveAmount();
+
       // Trả về balance, available, reserved = 0 (available vẫn tính credit - debit)
       const available = 0 + credit - debit;
 
@@ -193,7 +197,7 @@ export class AlixpayService {
         data: {
           balance: 0,
           available,
-          reserved: 0,
+          reserved: reservedFromDb, // Dùng reserved từ DB
           credit,
           debit,
           currency: 'USDT',
@@ -311,7 +315,7 @@ export class AlixpayService {
     const creditLabel = escapeMarkdownV2('Credit (cộng):');
     const debitLabel = escapeMarkdownV2('Debit (trừ):');
     const noteLabel = escapeMarkdownV2(
-      'Lưu ý: Credit và Debit được sử dụng để điều chỉnh số dư khả dụng, không phải là số dư thực tế. \nKhi thông tin toàn là 0 thì API trả về 0 đừng nghĩ là lỗi',
+      'Lưu ý: Credit và Debit được sử dụng để điều chỉnh số dư khả dụng, không phải là số dư thực tế. \nKhi thông tin toàn là 0 thì do API trả về 0. \nĐừng nghĩ là lỗi',
     );
     const lastUpdate = escapeMarkdownV2('Cập nhật lần cuối:');
 

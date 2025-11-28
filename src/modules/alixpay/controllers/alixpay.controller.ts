@@ -60,10 +60,15 @@ export class AlixpayControllerService {
       if (userRole === 'ADMIN' || userRole === 'DEV') {
         // Tạo message hiển thị balance, available, reserved (Admin xem cả tổng số dư, credit, debit)
         const isAdmin = userRole === 'ADMIN' || userRole === 'DEV';
+
+        // Admin: lấy reserved từ DB (lần cuối) thay vì từ API để tránh mất thông tin khi API trả về 0
+        const reservedFromDb =
+          await this.masterFundConfigService.getReserveAmount();
+
         const message = this.alixpayService.buildSimpleMasterFundMessage(
           result.data.balance,
           result.data.available,
-          result.data.reserved,
+          reservedFromDb, // Dùng reserved từ DB cho admin
           result.data.credit || 0,
           result.data.debit || 0,
           result.data.currency || 'USDT',

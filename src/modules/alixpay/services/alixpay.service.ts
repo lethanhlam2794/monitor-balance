@@ -310,6 +310,9 @@ export class AlixpayService {
     const reservedLabel = escapeMarkdownV2('Số dư dự trữ:');
     const creditLabel = escapeMarkdownV2('Credit (cộng):');
     const debitLabel = escapeMarkdownV2('Debit (trừ):');
+    const noteLabel = escapeMarkdownV2(
+      'Lưu ý: Credit và Debit được sử dụng để điều chỉnh số dư khả dụng, không phải là số dư thực tế. \nKhi thông tin toàn là 0 thì API trả về 0 đừng nghĩ là lỗi',
+    );
     const lastUpdate = escapeMarkdownV2('Cập nhật lần cuối:');
 
     // Format các giá trị
@@ -345,6 +348,7 @@ export class AlixpayService {
       message += `*${reservedLabel}* ${escapeMarkdownV2(formattedReserved)} ${escapeMarkdownV2(safeCurrency)}\n`;
       message += `*${creditLabel}* ${escapeMarkdownV2(formattedCredit)} ${escapeMarkdownV2(safeCurrency)}\n`;
       message += `*${debitLabel}* ${escapeMarkdownV2(formattedDebit)} ${escapeMarkdownV2(safeCurrency)}\n\n`;
+      message += `*${noteLabel}*\n`;
     }
 
     message +=

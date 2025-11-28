@@ -13,7 +13,7 @@ export class MasterFundConfig {
   configKey: string; // Key để identify config (mặc định: 'default')
 
   @Prop({ required: true, default: 0, type: Number })
-  reserveAmount: number; // Số tiền dự trữ (mặc định 170 USDT)
+  reserveAmount: number; // Số tiền dự trữ (mặc định 0 USDT)
 
   @Prop({ type: Number, default: 0 })
   credit: number; // Số tiền cộng vào available (admin điều chỉnh)

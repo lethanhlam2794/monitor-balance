@@ -16,15 +16,15 @@ export class MasterFundConfigService {
   ) {}
 
   /**
-   * Lấy reserve amount (mặc định 170)
+   * Lấy reserve amount (mặc định 0)
    */
   async getReserveAmount(): Promise<number> {
     try {
       const config = await this.configModel.findOne({ configKey: 'default' });
-      return config?.reserveAmount ?? 170; // Default 170
+      return config?.reserveAmount ?? 0; // Default 0
     } catch (error) {
       this.logger.error('Error getting reserve amount:', error);
-      return 170; // Fallback to default
+      return 0; // Fallback to default
     }
   }
 
@@ -167,7 +167,7 @@ export class MasterFundConfigService {
       if (!existing) {
         await this.configModel.create({
           configKey: 'default',
-          reserveAmount: 170,
+          reserveAmount: 0,
           credit: 0,
           debit: 0,
           currency: 'USDT',

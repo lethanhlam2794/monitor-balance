@@ -315,7 +315,10 @@ export class AlixpayService {
     const creditLabel = escapeMarkdownV2('Credit (cộng):');
     const debitLabel = escapeMarkdownV2('Debit (trừ):');
     const noteLabel = escapeMarkdownV2(
-      'Lưu ý: Credit và Debit được sử dụng để điều chỉnh số dư khả dụng, không phải là số dư thực tế. \nKhi thông tin toàn là 0 thì do API trả về 0. \nĐừng nghĩ là lỗi',
+      'Lưu ý: Credit và Debit được sử dụng để điều chỉnh số dư khả dụng, không phải là số dư thực tế. \nKhi thông tin toàn là 0 thì do API trả về 0.',
+    );
+    const adviceLabel = escapeMarkdownV2(
+      'Lời khuyên: credit và debit chỉ hiệu lực khi số dư Alixpay > ',
     );
     const lastUpdate = escapeMarkdownV2('Cập nhật lần cuối:');
 
@@ -349,10 +352,14 @@ export class AlixpayService {
     // Admin: hiển thị cả tổng số dư, reserved, credit, debit
     if (isAdmin) {
       message += `*${balanceLabel}* ${escapeMarkdownV2(formattedBalance)} ${escapeMarkdownV2(safeCurrency)}\n`;
+      message += `*${availableLabel}* ${escapeMarkdownV2(formattedAvailable)} ${escapeMarkdownV2(safeCurrency)}\n`;
       message += `*${reservedLabel}* ${escapeMarkdownV2(formattedReserved)} ${escapeMarkdownV2(safeCurrency)}\n`;
       message += `*${creditLabel}* ${escapeMarkdownV2(formattedCredit)} ${escapeMarkdownV2(safeCurrency)}\n`;
       message += `*${debitLabel}* ${escapeMarkdownV2(formattedDebit)} ${escapeMarkdownV2(safeCurrency)}\n\n`;
       message += `*${noteLabel}*\n`;
+      message += `*${adviceLabel} ${escapeMarkdownV2(formattedReserved)} ${escapeMarkdownV2(safeCurrency)}*\n`;
+      message += `_${lastUpdate} ${escapeMarkdownV2(new Date().toLocaleString('vi-VN'))}_`;
+      return message;
     }
 
     message +=

@@ -253,7 +253,7 @@ export class AlixpayControllerService {
         await this.masterFundConfigService.getCreditDebit();
       return {
         success: true,
-        reserveAmount: config?.reserveAmount ?? 170,
+        reserveAmount: config?.reserveAmount ?? 0,
         credit,
         debit,
       };

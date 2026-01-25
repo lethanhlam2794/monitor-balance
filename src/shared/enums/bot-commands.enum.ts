@@ -37,6 +37,7 @@ export enum BotCommands {
   SET_CREDIT = '/set_credit',
   SET_DEBIT = '/set_debit',
   RESET_CREDIT_DEBIT = '/reset_credit_debit',
+  DEPOSIT = '/deposit',
 
   // ===========================================
   // DEV COMMANDS (Dev only)
@@ -76,6 +77,7 @@ export const COMMAND_DESCRIPTIONS: Record<BotCommands, string> = {
   [BotCommands.SET_CREDIT]: 'Cập nhật credit (cộng vào available)',
   [BotCommands.SET_DEBIT]: 'Cập nhật debit (trừ từ available)',
   [BotCommands.RESET_CREDIT_DEBIT]: 'Reset credit và debit về 0',
+  [BotCommands.DEPOSIT]: 'Xem lịch sử nạp tiền của user',
   [BotCommands.DEV]: 'Developer tools (đang phát triển)',
   [BotCommands.LOGS]: 'Xem system logs (đang phát triển)',
   [BotCommands.DEBUG]: 'Debug mode (đang phát triển)',
@@ -112,6 +114,7 @@ export const COMMANDS_BY_ROLE = {
     BotCommands.SET_CREDIT,
     BotCommands.SET_DEBIT,
     BotCommands.RESET_CREDIT_DEBIT,
+    BotCommands.DEPOSIT,
   ],
   DEV: [BotCommands.DEV, BotCommands.LOGS, BotCommands.DEBUG, BotCommands.SPAM],
 };
@@ -141,6 +144,7 @@ export const IMPLEMENTED_COMMANDS: Set<BotCommands> = new Set([
   BotCommands.SET_CREDIT,
   BotCommands.SET_DEBIT,
   BotCommands.RESET_CREDIT_DEBIT,
+  BotCommands.DEPOSIT,
   BotCommands.SPAM,
 ]);
 

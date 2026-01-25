@@ -10,6 +10,16 @@ import { BotController } from './bot.controller';
 import { UserModel, userSchema } from '../auth/auth.model';
 import { DiscordWebhookService } from '@shared/services/discord-webhook.service';
 
+// Import các service con
+import { BotCoreService } from './services/bot-core.service';
+import { BotCommandsService } from './services/bot-commands.service';
+import { BotCallbacksService } from './services/bot-callbacks.service';
+import { BotMessagesService } from './services/bot-messages.service';
+import { BotTransfiService } from './services/bot-transfi.service';
+import { BotPartnerService } from './services/bot-partner.service';
+import { BotAdminService } from './services/bot-admin.service';
+import { BotHelpersService } from './services/bot-helpers.service';
+
 // Import modules
 import { AuthModule } from '../auth/auth.module';
 import { BalanceBscModule } from '../balance-bsc/balance-bsc.module';
@@ -41,7 +51,19 @@ import { CronModule } from '../cron/cron.module';
     MongooseModule.forFeature([{ name: UserModel.name, schema: userSchema }]),
   ],
   controllers: [BotController],
-  providers: [BotService, DiscordWebhookService],
+  providers: [
+    BotService,
+    DiscordWebhookService,
+    // Các service con
+    BotCoreService,
+    BotCommandsService,
+    BotCallbacksService,
+    BotMessagesService,
+    BotTransfiService,
+    BotPartnerService,
+    BotAdminService,
+    BotHelpersService,
+  ],
   exports: [BotService], // Export để có thể sử dụng ở nơi khác
 })
 export class BotTelegramModule {}

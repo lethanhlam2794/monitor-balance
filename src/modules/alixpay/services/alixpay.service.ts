@@ -56,6 +56,21 @@ export class AlixpayService {
       };
     }
 
+    // Kiểm tra token
+    if (!this.token) {
+      const errorMsg = 'API Token is not configured';
+      this.logger.error(errorMsg);
+      await this.discordWebhook.auditWebhook(
+        'MasterFund config error',
+        errorMsg,
+        { apiUrl: this.apiUrl, token: 'missing' },
+      );
+      return {
+        success: false,
+        message: errorMsg,
+      };
+    }
+
     let response: Response;
     try {
       response = await fetch(this.apiUrl, {
@@ -137,8 +152,46 @@ export class AlixpayService {
 
     // Kiểm tra HTTP status
     if (!response.ok) {
+      // Lấy thông tin chi tiết từ response body (đã được parse ở trên)
+      let errorDetails = '';
+      if (data) {
+        if (typeof data === 'object') {
+          errorDetails = JSON.stringify(data);
+        } else {
+          errorDetails = String(data);
+        }
+      }
+
       const errorMsg = `HTTP error! status: ${response.status}`;
       this.logger.error(errorMsg);
+      if (errorDetails) {
+        this.logger.error(`Error details: ${errorDetails}`);
+      }
+
+      // Xử lý đặc biệt cho lỗi 401 (Unauthorized)
+      if (response.status === 401) {
+        const authErrorMsg =
+          'Lỗi xác thực API: Token không hợp lệ hoặc đã hết hạn. Vui lòng kiểm tra lại TOKEN_MASTERFUND_VINACHAIN trong file .env';
+        this.logger.error(authErrorMsg);
+        await this.discordWebhook.auditWebhook(
+          'MasterFund Authentication Error (401)',
+          authErrorMsg,
+          {
+            apiUrl: this.apiUrl,
+            status: response.status,
+            statusText: response.statusText,
+            token: this.token ? `${this.token.substring(0, 10)}...` : 'missing',
+            errorDetails: errorDetails
+              ? errorDetails.substring(0, 500)
+              : 'No error details',
+            apiResponse: data,
+          },
+        );
+        return {
+          success: false,
+          message: authErrorMsg,
+        };
+      }
 
       await this.discordWebhook.auditWebhook(
         'MasterFund HTTP error',
@@ -147,14 +200,20 @@ export class AlixpayService {
           apiUrl: this.apiUrl,
           status: response.status,
           statusText: response.statusText,
-          token: this.token ? 'configured' : 'missing',
+          token: this.token ? `${this.token.substring(0, 10)}...` : 'missing',
+          errorDetails: errorDetails
+            ? errorDetails.substring(0, 500)
+            : 'No error details',
           apiResponse: data,
         },
       );
 
+      const userMessage = errorDetails
+        ? `${errorMsg}. Chi tiết: ${errorDetails.substring(0, 200)}`
+        : errorMsg;
       return {
         success: false,
-        message: errorMsg,
+        message: userMessage,
       };
     }
 
@@ -325,6 +384,8 @@ export class AlixpayService {
     );
     const lastUpdate = escapeMarkdownV2('Cập nhật lần cuối:');
 
+
+
     // Format các giá trị
     const safeCurrency = currency || 'USDT';
     const formattedBalance = (balance ?? 0).toLocaleString('en-US', {
@@ -366,10 +427,18 @@ export class AlixpayService {
       return message;
     }
 
+    if (available < 0) {
+      message += `*${availableLabel}* 0 ${escapeMarkdownV2(safeCurrency)}\n`;
+      `_${lastUpdate} ${escapeMarkdownV2(new Date().toLocaleString('vi-VN'))}_`;
+      return message;
+    }
+
+
     message +=
       `*${availableLabel}* ${escapeMarkdownV2(formattedAvailable)} ${escapeMarkdownV2(safeCurrency)}\n` +
       `_${lastUpdate} ${escapeMarkdownV2(new Date().toLocaleString('vi-VN'))}_`;
-
+      
+    
     return message;
   }
 
